@@ -1,0 +1,31 @@
+# dependencies
+node_modules/
+
+#tools
+tools/ffuf
+tools/httpx
+tools/nuclei
+
+# build
+dist/
+coverage/
+
+# env files — .env contém segredos (GEMINI_API_KEY, credenciais, etc)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# debug / logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# misc
+.DS_Store
+*.pem
+*.tsbuildinfo
+
+# scan outputs (nikto, etc)
+nikto_*.json
