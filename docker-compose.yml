@@ -33,7 +33,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      target: builder
     container_name: quacksec-backend
+    
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -58,11 +60,13 @@ services:
       - TOOL_TIMEOUT_NUCLEI=${TOOL_TIMEOUT_NUCLEI:-360}
       - NUCLEI_CONCURRENCY=${NUCLEI_CONCURRENCY:-50}
       - TOOL_NUCLEI_ENABLED=${TOOL_NUCLEI_ENABLED:-false}
+    command: sh -c "npx jest && npm run start:dev"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+    
     volumes:
       - .:/app
       - /app/node_modules

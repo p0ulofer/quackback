@@ -31,8 +31,8 @@ COPY assets/fallback-wordlist.txt /opt/wordlists/fallback.txt
 # Binários versionados no repositório (backend/tools) — ver tools/README.md.
 # Nada é compilado (go install) nem baixado no build: apenas COPY.
 # Atualizar versão é ação manual e intencional via scripts/download-tools.sh.
-COPY tools/ffuf tools/nuclei tools/httpx /usr/local/bin/
-RUN chmod +x /usr/local/bin/ffuf /usr/local/bin/nuclei /usr/local/bin/httpx
+# COPY tools/ffuf tools/nuclei tools/httpx /usr/local/bin/
+# RUN chmod +x /usr/local/bin/ffuf /usr/local/bin/nuclei /usr/local/bin/httpx
 
 ENV FFUF_BIN=ffuf \
     NUCLEI_BIN=nuclei \
