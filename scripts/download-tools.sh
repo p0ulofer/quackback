@@ -30,18 +30,18 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 fetch_verify() {
-  name="$1"; url="$2"; checksums_url="$3"; file="$4"
+  name="$1"; url="$2"; checksums_url="$3"; remote_file="$4"; local_file="$5"
   echo "[download-tools] Baixando $name ($OS/$ARCH)..."
-  timeout "$DOWNLOAD_TIMEOUT" curl -sL -o "$TMP/$file" "$url"
+  timeout "$DOWNLOAD_TIMEOUT" curl -sL -o "$TMP/$local_file" "$url"
   echo "[download-tools] Verificando checksum SHA-256..."
-  expected="$(timeout "$DOWNLOAD_TIMEOUT" curl -sL "$checksums_url" | awk -v f="$file" '$2 == f { print $1 }')"
+  expected="$(timeout "$DOWNLOAD_TIMEOUT" curl -sL "$checksums_url" | awk -v f="$remote_file" '$2 == f { print $1 }')"
   if [ -z "$expected" ]; then
-    echo "[download-tools] ERRO: checksum não encontrado para $file" >&2
+    echo "[download-tools] ERRO: checksum não encontrado para $remote_file" >&2
     exit 1
   fi
-  actual="$(sha256sum "$TMP/$file" | awk '{ print $1 }')"
+  actual="$(sha256sum "$TMP/$local_file" | awk '{ print $1 }')"
   if [ "$actual" != "$expected" ]; then
-    echo "[download-tools] ERRO: checksum inválido para $file (esperado $expected, obtido $actual)" >&2
+    echo "[download-tools] ERRO: checksum inválido para $remote_file (esperado $expected, obtido $actual)" >&2
     exit 1
   fi
 }
@@ -50,6 +50,7 @@ fetch_verify() {
 fetch_verify "ffuf v$FFUF_VERSION" \
   "https://github.com/ffuf/ffuf/releases/download/v${FFUF_VERSION}/ffuf_${FFUF_VERSION}_${OS}_${ARCH}.tar.gz" \
   "https://github.com/ffuf/ffuf/releases/download/v${FFUF_VERSION}/ffuf_${FFUF_VERSION}_checksums.txt" \
+  "ffuf_${FFUF_VERSION}_${OS}_${ARCH}.tar.gz" \
   "ffuf.tar.gz"
 tar -xzf "$TMP/ffuf.tar.gz" -C "$TMP" ffuf
 
@@ -57,6 +58,7 @@ tar -xzf "$TMP/ffuf.tar.gz" -C "$TMP" ffuf
 fetch_verify "nuclei v$NUCLEI_VERSION" \
   "https://github.com/projectdiscovery/nuclei/releases/download/v${NUCLEI_VERSION}/nuclei_${NUCLEI_VERSION}_${OS}_${ARCH}.zip" \
   "https://github.com/projectdiscovery/nuclei/releases/download/v${NUCLEI_VERSION}/nuclei_${NUCLEI_VERSION}_checksums.txt" \
+  "nuclei_${NUCLEI_VERSION}_${OS}_${ARCH}.zip" \
   "nuclei.zip"
 unzip -o -q "$TMP/nuclei.zip" -d "$TMP" nuclei
 
@@ -64,6 +66,7 @@ unzip -o -q "$TMP/nuclei.zip" -d "$TMP" nuclei
 fetch_verify "httpx v$HTTPX_VERSION" \
   "https://github.com/projectdiscovery/httpx/releases/download/v${HTTPX_VERSION}/httpx_${HTTPX_VERSION}_${OS}_${ARCH}.zip" \
   "https://github.com/projectdiscovery/httpx/releases/download/v${HTTPX_VERSION}/httpx_${HTTPX_VERSION}_checksums.txt" \
+  "httpx_${HTTPX_VERSION}_${OS}_${ARCH}.zip" \
   "httpx.zip"
 unzip -o -q "$TMP/httpx.zip" -d "$TMP" httpx
 

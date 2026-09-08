@@ -28,4 +28,4 @@ set -e
 
 # crond -b -l 8
 
-exec node dist/main.js
+exec "$@"
