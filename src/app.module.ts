@@ -10,11 +10,14 @@ import { AiModule } from './ai/ai.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { ApplicationsModule } from './applications/applications.module';
+import { RemediationPlansModule } from './remediation-plans/remediation-plans.module';
 import { Scan } from './scans/scan.entity';
 import { Vulnerability } from './vulnerabilities/vulnerability.entity';
 import { Dependency } from './dependencies/dependency.entity';
 import { User } from './users/user.entity';
 import { Application } from './applications/application.entity';
+import { RemediationPlan } from './remediation-plans/remediation-plan.entity';
+import { RemediationPlanVulnerability } from './remediation-plans/remediation-plan-vulnerability.entity';
 import { ScanProcessor } from './scans/scan.processor';
 import { ApiScannerWorker } from './scans/workers/api-scanner.worker';
 import { DependencyAnalyzerWorker } from './scans/workers/dependency-analyzer.worker';
@@ -33,7 +36,7 @@ import { ConfigAnalyzerWorker } from './scans/workers/config-analyzer.worker';
         username: config.get<string>('DB_USERNAME') || 'quacksec',
         password: config.get<string>('DB_PASSWORD') || 'quacksec',
         database: config.get<string>('DB_DATABASE') || 'quacksec',
-        entities: [Scan, Vulnerability, Dependency, User, Application],
+        entities: [Scan, Vulnerability, Dependency, User, Application, RemediationPlan, RemediationPlanVulnerability],
         synchronize: true,
       }),
     }),
@@ -55,6 +58,7 @@ import { ConfigAnalyzerWorker } from './scans/workers/config-analyzer.worker';
     AuthModule,
     UsersModule,
     ApplicationsModule,
+    RemediationPlansModule,
   ],
   providers: [
     ScanProcessor,

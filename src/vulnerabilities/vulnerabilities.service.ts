@@ -6,7 +6,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Vulnerability } from './vulnerability.entity';
-import { Severity, VulnerabilityStatus } from '../common/enums';
+import { Severity, VulnerabilityStatus, ScanModule } from '../common/enums';
 
 @Injectable()
 export class VulnerabilitiesService {
@@ -28,11 +28,20 @@ export class VulnerabilitiesService {
       severity?: Severity;
       status?: VulnerabilityStatus;
       search?: string;
+      applicationId?: string;
+      module?: ScanModule;
+      urgent?: boolean;
     },
   ): Promise<Vulnerability[]> {
     const qb = this.vulnRepository.createQueryBuilder('v');
     qb.innerJoin('v.scan', 's');
     qb.where('s.userId = :userId', { userId });
+
+    if (filters?.applicationId) {
+      qb.andWhere('s.applicationId = :applicationId', {
+        applicationId: filters.applicationId,
+      });
+    }
 
     if (filters?.severity) {
       qb.andWhere('v.severity = :severity', { severity: filters.severity });
@@ -42,12 +51,26 @@ export class VulnerabilitiesService {
       qb.andWhere('v.status = :status', { status: filters.status });
     }
 
+    if (filters?.module) {
+      qb.andWhere('v.module = :module', { module: filters.module });
+    }
+
     if (filters?.search) {
       qb.andWhere('v.title ILIKE :search', { search: `%${filters.search}%` });
     }
 
-    qb.orderBy('v.severity', 'ASC');
-    qb.addOrderBy('v.createdAt', 'DESC');
+    if (filters?.urgent) {
+      qb.andWhere('v.status IN (:...urgentStatuses)', {
+        urgentStatuses: [VulnerabilityStatus.OPEN, VulnerabilityStatus.CONFIRMED],
+      });
+      const severityOrder =
+        "CASE v.severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 WHEN 'info' THEN 5 END";
+      qb.orderBy(severityOrder, 'ASC');
+      qb.addOrderBy('v.createdAt', 'ASC');
+    } else {
+      qb.orderBy('v.severity', 'ASC');
+      qb.addOrderBy('v.createdAt', 'DESC');
+    }
 
     return qb.getMany();
   }

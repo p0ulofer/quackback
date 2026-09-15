@@ -11,7 +11,7 @@ import {
 import { ApiTags, ApiOperation, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
 import { VulnerabilitiesService } from './vulnerabilities.service';
 import { Vulnerability } from './vulnerability.entity';
-import { Severity, VulnerabilityStatus } from '../common/enums';
+import { Severity, VulnerabilityStatus, ScanModule } from '../common/enums';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 @ApiTags('vulnerabilities')
@@ -26,13 +26,26 @@ export class VulnerabilitiesController {
   @ApiQuery({ name: 'severity', required: false, enum: Severity })
   @ApiQuery({ name: 'status', required: false, enum: VulnerabilityStatus })
   @ApiQuery({ name: 'search', required: false, type: String })
+  @ApiQuery({ name: 'applicationId', required: false, type: String })
+  @ApiQuery({ name: 'module', required: false, enum: ScanModule })
+  @ApiQuery({ name: 'urgent', required: false, type: Boolean })
   async findAll(
     @Request() req: any,
     @Query('severity') severity?: Severity,
     @Query('status') status?: VulnerabilityStatus,
     @Query('search') search?: string,
+    @Query('applicationId') applicationId?: string,
+    @Query('module') module?: ScanModule,
+    @Query('urgent') urgent?: string,
   ): Promise<Vulnerability[]> {
-    return this.vulnsService.findAllByUser(req.user.id, { severity, status, search });
+    return this.vulnsService.findAllByUser(req.user.id, {
+      severity,
+      status,
+      search,
+      applicationId,
+      module,
+      urgent: urgent === 'true',
+    });
   }
 
   @Get(':id')

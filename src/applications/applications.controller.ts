@@ -56,4 +56,10 @@ export class ApplicationsController {
     await this.applicationsService.remove(id, req.user.id);
     return { message: 'Aplicação excluída com sucesso' };
   }
+
+  @Get('scanned-urls')
+  @ApiOperation({ summary: 'List distinct scanned URLs for current user' })
+  async getScannedUrls(@Request() req: any) {
+    return this.applicationsService.getScannedUrls(req.user.id);
+  }
 }
