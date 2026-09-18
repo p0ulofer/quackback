@@ -1,3 +1,4 @@
+
 #!/bin/sh
 # Baixa os binários compilados (ffuf, httpx, Nuclei) das releases oficiais no GitHub
 # e os versiona em <repo>/backend/tools — UMA ÚNICA VEZ, fora do build da imagem.
