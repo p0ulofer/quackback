@@ -45,10 +45,10 @@ export class RemediationPlan {
   createdBy: User;
 
   @Column({ type: 'timestamp', nullable: true })
-  dueDate: Date;
+  dueDate: Date | null;
 
   @Column({ type: 'timestamp', nullable: true })
-  completedAt: Date;
+  completedAt: Date | null;
 
   @OneToMany(
     () => RemediationPlanVulnerability,

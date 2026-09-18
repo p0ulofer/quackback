@@ -158,7 +158,7 @@ export class RemediationPlansService {
     };
 
     planVuln.status = dto.status as RemediationPlanVulnStatus;
-    planVuln.resolutionNote = dto.resolutionNote;
+    planVuln.resolutionNote = dto.resolutionNote ?? null;
     planVuln.resolvedAt = new Date();
     await this.planVulnRepository.save(planVuln);
 
@@ -170,6 +170,10 @@ export class RemediationPlansService {
       where: { id: planId },
       relations: { vulnerabilities: true },
     });
+
+    if (!plan) {
+      throw new NotFoundException('Plano de correção não encontrado');
+    }
 
     const allResolved = plan.vulnerabilities.every(
       (v) => v.status !== RemediationPlanVulnStatus.PENDING,
