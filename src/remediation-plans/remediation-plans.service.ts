@@ -59,7 +59,7 @@ export class RemediationPlansService {
       description: dto.description,
       createdById: userId,
       assignedToId: dto.assignedToId,
-      dueDate: dto.dueDate ? new Date(dto.dueDate) : null,
+      dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,
     });
     const savedPlan = await this.planRepository.save(plan);
 
@@ -122,7 +122,7 @@ export class RemediationPlansService {
     if (dto.title !== undefined) plan.title = dto.title;
     if (dto.description !== undefined) plan.description = dto.description;
     if (dto.assignedToId !== undefined) plan.assignedToId = dto.assignedToId;
-    if (dto.dueDate !== undefined) plan.dueDate = dto.dueDate ? new Date(dto.dueDate) : null;
+    if (dto.dueDate !== undefined) plan.dueDate = dto.dueDate ? new Date(dto.dueDate) : (null as any as Date);
 
     if (dto.status !== undefined) {
       plan.status = dto.status;
@@ -158,7 +158,7 @@ export class RemediationPlansService {
     };
 
     planVuln.status = dto.status as RemediationPlanVulnStatus;
-    planVuln.resolutionNote = dto.resolutionNote ?? null;
+    planVuln.resolutionNote = dto.resolutionNote ?? '';
     planVuln.resolvedAt = new Date();
     await this.planVulnRepository.save(planVuln);
 

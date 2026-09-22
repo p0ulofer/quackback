@@ -12,6 +12,7 @@ import {
 import { ApiScannerWorker } from './workers/api-scanner.worker';
 import { DependencyAnalyzerWorker } from './workers/dependency-analyzer.worker';
 import { ConfigAnalyzerWorker } from './workers/config-analyzer.worker';
+import { NucleiWorker } from './workers/nuclei.worker';
 
 interface ScanJobData {
   scanId: string;
@@ -30,6 +31,7 @@ export class ScanProcessor extends WorkerHost {
     private readonly apiScanner: ApiScannerWorker,
     private readonly depAnalyzer: DependencyAnalyzerWorker,
     private readonly configAnalyzer: ConfigAnalyzerWorker,
+    private readonly nucleiWorker: NucleiWorker,
   ) {
     super();
   }
@@ -64,6 +66,12 @@ export class ScanProcessor extends WorkerHost {
           case ScanModule.CONFIG_ANALYZER: {
             const results = await this.configAnalyzer.analyze(targetUrl);
             allVulnerabilities.push(...results.vulnerabilities);
+            break;
+          }
+          case ScanModule.NUCLEI: {
+            const results = await this.nucleiWorker.scan(targetUrl);
+            allVulnerabilities.push(...results.vulnerabilities);
+            routesTested += results.routesTested;
             break;
           }
         }

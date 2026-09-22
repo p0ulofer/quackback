@@ -31,24 +31,17 @@ COPY assets/fallback-wordlist.txt /opt/wordlists/fallback.txt
 # Binários versionados no repositório (backend/tools) — ver tools/README.md.
 # Nada é compilado (go install) nem baixado no build: apenas COPY.
 # Atualizar versão é ação manual e intencional via scripts/download-tools.sh.
-COPY tools/ffuf tools/nuclei tools/httpx /usr/local/bin/
-RUN chmod +x /usr/local/bin/ffuf /usr/local/bin/nuclei /usr/local/bin/httpx
+COPY tools/ffuf tools/httpx /usr/local/bin/
+RUN chmod +x /usr/local/bin/ffuf /usr/local/bin/httpx
 
 ENV FFUF_BIN=ffuf \
-    NUCLEI_BIN=nuclei \
     HTTPX_BIN=httpx \
     NIKTO_BIN=/usr/bin/nikto.pl \
     TESTSSL_BIN=/opt/testssl/testssl.sh \
     SECLISTS_DIR=/wordlist \
     FALLBACK_WORDLIST=/opt/wordlists/fallback.txt
 
-# Templates do Nuclei NÃO são baixados no build (seria download a cada build).
-# O entrypoint baixa no PRIMEIRO boot (com timeout) e o cron atualiza diariamente
-# às 03:00 (novas CVEs sem rebuild). Também roda manualmente via `npm run nuclei:update`
-# (scripts/update-nuclei-templates.sh).
-RUN mkdir -p /var/log && \
-    printf '0 3 * * * timeout 300 /usr/local/bin/nuclei -update-templates > /var/log/nuclei-update.log 2>&1\n' \
-      > /etc/crontabs/root
+RUN mkdir -p /var/log
 
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh

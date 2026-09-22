@@ -22,6 +22,7 @@ import { ScanProcessor } from './scans/scan.processor';
 import { ApiScannerWorker } from './scans/workers/api-scanner.worker';
 import { DependencyAnalyzerWorker } from './scans/workers/dependency-analyzer.worker';
 import { ConfigAnalyzerWorker } from './scans/workers/config-analyzer.worker';
+import { NucleiWorker } from './scans/workers/nuclei.worker';
 
 @Module({
   imports: [
@@ -65,6 +66,7 @@ import { ConfigAnalyzerWorker } from './scans/workers/config-analyzer.worker';
     ApiScannerWorker,
     DependencyAnalyzerWorker,
     ConfigAnalyzerWorker,
+    NucleiWorker,
   ],
 })
 export class AppModule {}
