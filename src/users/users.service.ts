@@ -11,6 +11,7 @@ import { User } from './user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { DeleteAccountDto } from '../auth/dto/delete-account.dto';
 
 @Injectable()
 export class UsersService {
@@ -103,5 +104,24 @@ export class UsersService {
     }
 
     return user;
+  }
+  async removeWithPasswordCheck(userId: string, dto: DeleteAccountDto): Promise<void> {
+    const user = await this.findById(userId);
+  
+    if (!user) {
+      throw new NotFoundException('Usuário não encontrado.');
+    }
+  
+    const validatedUser = await this.validatePassword(user.email, dto.password);
+  
+    if (!validatedUser) {
+      throw new UnauthorizedException('Senha incorreta.');
+    }
+  
+    await this.remove(userId);
+  }
+
+  async delete(userId: string): Promise<void> {
+    await this.userRepository.delete(userId);
   }
 }

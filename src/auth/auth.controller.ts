@@ -1,17 +1,24 @@
 import {
   Controller,
   Post,
+  Delete,
   Body,
   HttpCode,
   HttpStatus,
   UseGuards,
   Request,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { DeleteAccountDto } from './dto/delete-account.dto';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -47,4 +54,8 @@ export class AuthController {
   async logout() {
     return this.authService.logout();
   }
+
+  
+
+  
 }

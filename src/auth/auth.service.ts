@@ -1,10 +1,13 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+
 import { UsersService } from '../users/users.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { JwtPayload } from './jwt.strategy';
+import { DeleteAccountDto } from './dto/delete-account.dto';
+
 
 @Injectable()
 export class AuthService {
@@ -58,6 +61,8 @@ export class AuthService {
     return { message: 'Logout realizado com sucesso' };
   }
 
+  
+
   private async generateTokens(userId: string, email: string) {
     const payload: JwtPayload = { sub: userId, email };
 
@@ -77,4 +82,6 @@ export class AuthService {
 
     return { accessToken, refreshToken };
   }
+
+  
 }

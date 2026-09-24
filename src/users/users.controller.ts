@@ -13,6 +13,7 @@ import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UsersService } from './users.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
+import { DeleteAccountDto } from '../auth/dto/delete-account.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 @ApiTags('users')
@@ -47,8 +48,11 @@ export class UsersController {
 
   @Delete('me')
   @ApiOperation({ summary: 'Delete current user account' })
-  async deleteAccount(@Request() req: any) {
-    await this.usersService.remove(req.user.id);
+  async deleteAccount(
+    @Request() req: any,
+    @Body() deleteAccountDto: DeleteAccountDto,
+  ) {
+    await this.usersService.removeWithPasswordCheck(req.user.id, deleteAccountDto);
     return { message: 'Conta excluída com sucesso' };
   }
 }
