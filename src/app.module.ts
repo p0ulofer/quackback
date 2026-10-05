@@ -32,13 +32,18 @@ import { NucleiWorker } from './scans/workers/nuclei.worker';
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         type: 'postgres' as const,
-        host: config.get<string>('DB_HOST') || 'localhost',
-        port: parseInt(config.get<string>('DB_PORT') || '5433', 10),
-        username: config.get<string>('DB_USERNAME') || 'quacksec',
-        password: config.get<string>('DB_PASSWORD') || 'quacksec',
-        database: config.get<string>('DB_DATABASE') || 'quacksec',
-        entities: [Scan, Vulnerability, Dependency, User, Application, RemediationPlan, RemediationPlanVulnerability],
-        synchronize: true,
+        url: config.get<string>('DATABASE_URL'),
+        ssl: { rejectUnauthorized: false },
+        entities: [
+          Scan,
+          Vulnerability,
+          Dependency,
+          User,
+          Application,
+          RemediationPlan,
+          RemediationPlanVulnerability,
+        ],
+        synchronize: true, // só em desenvolvimento
       }),
     }),
     BullModule.forRootAsync({

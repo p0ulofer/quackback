@@ -9,6 +9,7 @@ import {
 import { Exclude } from 'class-transformer';
 import { Scan } from '../scans/scan.entity';
 
+
 @Entity('users')
 export class User {
   @PrimaryGeneratedColumn('uuid')
