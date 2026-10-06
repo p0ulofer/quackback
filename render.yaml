@@ -5,6 +5,7 @@ services:
     name: quackback
     runtime: docker
     plan: free
+    region: virginia
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
     autoDeployTrigger: commit
