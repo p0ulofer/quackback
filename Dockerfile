@@ -45,4 +45,4 @@ ENV PATH="/opt/tools:${PATH}" \
 
 EXPOSE 3001
 
-CMD ["node", "dist/main.js"]
+CMD ["sh", "-c", "npm run db:migrate && node dist/main.js"]

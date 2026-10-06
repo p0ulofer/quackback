@@ -4,10 +4,10 @@ services:
   - type: web
     name: quackback
     runtime: docker
+    plan: free
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
     autoDeployTrigger: commit
-    preDeployCommand: npm run db:migrate
     envVars:
       - key: NODE_ENV
         value: production
