@@ -93,7 +93,6 @@ export class NucleiWorker {
           'TOOL_TIMEOUT_NUCLEI',
           TOOL_DEFAULTS.timeoutsMs.nuclei,
         ),
-        maxBuffer: 128 * 1024 * 1024,
       },
       scanId,
     );

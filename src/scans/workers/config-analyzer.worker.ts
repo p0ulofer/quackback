@@ -795,7 +795,6 @@ export class ConfigAnalyzerWorker {
           'TOOL_TIMEOUT_TESTSSL',
           TOOL_DEFAULTS.timeoutsMs.testssl,
         ),
-        maxBuffer: 64 * 1024 * 1024,
       },
       scanId,
     );

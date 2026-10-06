@@ -28,7 +28,13 @@ FROM node:20-alpine
 
 WORKDIR /app
 
-ENV NODE_ENV=production
+# tini: PID 1 que coleta os filhos (spawn das ferramentas é detached) —
+# evita zumbis/órfãos após cancelamentos e timeouts.
+RUN apk add --no-cache tini
+
+# Heap do Node limitado conforme medição (heap real ~45MB, RSS ~110MB).
+ENV NODE_ENV=production \
+    NODE_OPTIONS=--max-old-space-size=256
 
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
@@ -45,4 +51,5 @@ ENV PATH="/opt/tools:${PATH}" \
 
 EXPOSE 3001
 
+ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["sh", "-c", "npm run db:migrate && node dist/main.js"]

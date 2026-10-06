@@ -696,7 +696,6 @@ export class ApiScannerWorker {
           'TOOL_TIMEOUT_NUCLEI',
           TOOL_DEFAULTS.timeoutsMs.nuclei,
         ),
-        maxBuffer: 128 * 1024 * 1024,
       },
       scanId,
     );
@@ -809,9 +808,10 @@ export class ApiScannerWorker {
 
     const homepageLength = await this.getHomepageLength(baseUrl);
 
-    // Carga reduzível por env: FFUF_THREADS (padrão 10) e FFUF_RATE
-    // (padrão 100 req/s) — a versão antiga fixava -t 50 sem limite de taxa.
-    const threads = this.toolRunner.getConcurrency('FFUF_THREADS', 10);
+    // Carga reduzível por env: FFUF_THREADS (padrão 50 — alvo externo tem
+    // ~300ms de latência: com poucas threads o rate de 100 req/s nunca é
+    // atingido) e FFUF_RATE (padrão 100 req/s).
+    const threads = this.toolRunner.getConcurrency('FFUF_THREADS', 50);
     const rate = this.toolRunner.getConcurrency('FFUF_RATE', 100);
 
     const args = [
@@ -1055,7 +1055,6 @@ export class ApiScannerWorker {
           'TOOL_TIMEOUT_NIKTO',
           TOOL_DEFAULTS.timeoutsMs.nikto,
         ),
-        maxBuffer: 128 * 1024 * 1024,
       },
       scanId,
     );

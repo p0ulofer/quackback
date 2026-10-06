@@ -58,6 +58,41 @@ export class ToolRunnerService {
     return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
   }
 
+  /** Lê uma env string; vazia/ausente usa o fallback. */
+  getString(envKey: string, fallback: string): string {
+    const raw = this.config.get<string>(envKey);
+    return raw === undefined || raw === null || raw === '' ? fallback : raw;
+  }
+
+  /**
+   * Teto de bytes de stdout/stderr mantidos em memória por execução
+   * (TOOL_MAX_OUTPUT_BYTES, em bytes). Padrão: TOOL_DEFAULTS.maxOutputBytes.
+   */
+  getMaxOutputBytes(): number {
+    const raw = this.config.get<string>('TOOL_MAX_OUTPUT_BYTES');
+    const parsed = raw ? parseInt(raw, 10) : NaN;
+    return Number.isFinite(parsed) && parsed > 0
+      ? parsed
+      : TOOL_DEFAULTS.maxOutputBytes;
+  }
+
+  /** Manda sinal para o grupo do processo (fallback: o próprio PID). */
+  private killProcessGroup(
+    pid: number | undefined,
+    signal: NodeJS.Signals,
+  ): void {
+    if (!pid) return;
+    try {
+      process.kill(-pid, signal);
+    } catch {
+      try {
+        process.kill(pid, signal);
+      } catch {
+        // Processo já finalizado — nada a fazer.
+      }
+    }
+  }
+
   isToolEnabled(envKey: string, defaultEnabled: boolean): boolean {
     const raw = this.config.get<string>(envKey);
     if (raw === undefined || raw === null || raw === '') return defaultEnabled;
@@ -217,7 +252,7 @@ export class ToolRunnerService {
     }
 
     const timeoutMs = options.timeoutMs ?? 60_000;
-    const maxBuffer = options.maxBuffer ?? 64 * 1024 * 1024;
+    const maxBuffer = options.maxBuffer ?? this.getMaxOutputBytes();
 
     // Prioridade baixa para não starvar a API (nice, quando disponível).
     let command = options.binary;
@@ -247,7 +282,15 @@ export class ToolRunnerService {
       const timer = setTimeout(() => {
         if (settled) return;
         settled = true;
-        child.kill('SIGKILL');
+        // Timeout encerra o GRUPO (spawn é detached): SIGTERM para dar
+        // chance de finalizar e, 2s depois, SIGKILL no grupo inteiro —
+        // sem deixar filhos órfãos/zumbis.
+        this.killProcessGroup(child.pid, 'SIGTERM');
+        const killTimer = setTimeout(
+          () => this.killProcessGroup(child.pid, 'SIGKILL'),
+          2_000,
+        );
+        killTimer.unref?.();
         resolve({
           available: true,
           stdout,
@@ -258,10 +301,22 @@ export class ToolRunnerService {
         });
       }, timeoutMs);
 
+      // Truncamento em TOOL_MAX_OUTPUT_BYTES: mantém os primeiros bytes
+      // (JSONL/linhas iniciadas continuam úteis) e descarta o resto, em vez
+      // de matar a ferramenta por buffer estourado.
+      let truncated = false;
       const onData = (chunk: Buffer, buffer: string) => {
+        if (buffer.length >= maxBuffer) return buffer;
         const next = buffer + chunk.toString('utf-8');
-        if (next.length > maxBuffer) child.kill('SIGKILL');
-        return next;
+        if (next.length <= maxBuffer) return next;
+        if (!truncated) {
+          truncated = true;
+          this.logger.warn(
+            `Saída de ${options.binary} truncada em ${maxBuffer} bytes ` +
+              '(TOOL_MAX_OUTPUT_BYTES) — conteúdo após o teto descartado',
+          );
+        }
+        return next.slice(0, maxBuffer);
       };
 
       child.stdout?.on('data', (chunk: Buffer) => {

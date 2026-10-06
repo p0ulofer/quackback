@@ -97,6 +97,9 @@ sh scripts/download-tools.sh
 - **Node.js**: v18.0.0 ou superior
 - **PostgreSQL**: Rodando na porta `5432`
 - **Redis**: Rodando na porta `6379`
+  - Em produção, mantenha `maxmemory-policy noeviction` (padrão do Redis): o
+    BullMQ depende de que as chaves da fila não sejam descartadas por evicção
+    sob pressão de memória. Com `allkeys-lru`/`volatile-*` jobs podem sumir.
 
 ### Step-by-Step
 

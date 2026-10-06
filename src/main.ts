@@ -41,18 +41,31 @@ async function bootstrap() {
     credentials: true,
   });
 
-  const config = new DocumentBuilder()
-    .setTitle('QuackSec API')
-    .setDescription('Motor de análise de segurança QuackSec')
-    .setVersion('1.0')
-    .build();
-
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api', app, document);
-
   const port = parseInt(process.env.PORT || '3001', 10) || 3001;
+
+  // Swagger: fora de produção fica ligado por conveniência; em produção o
+  // padrão é desligado (SWAGGER_ENABLED=true força a ativação).
+  const swaggerFlag = process.env.SWAGGER_ENABLED;
+  const swaggerEnabled =
+    swaggerFlag !== undefined && swaggerFlag !== ''
+      ? swaggerFlag === 'true' || swaggerFlag === '1'
+      : process.env.NODE_ENV !== 'production';
+
+  if (swaggerEnabled) {
+    const config = new DocumentBuilder()
+      .setTitle('QuackSec API')
+      .setDescription('Motor de análise de segurança QuackSec')
+      .setVersion('1.0')
+      .build();
+
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api', app, document);
+    console.log(`📚 Swagger docs: http://localhost:${port}/api`);
+  } else {
+    console.log('📚 Swagger desabilitado (SWAGGER_ENABLED=false)');
+  }
+
   await app.listen(port, '0.0.0.0');
   console.log(`🚀 QuackSec API running on http://0.0.0.0:${port}`);
-  console.log(`📚 Swagger docs: http://localhost:${port}/api`);
 }
 void bootstrap();

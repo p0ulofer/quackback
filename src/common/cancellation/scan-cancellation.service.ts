@@ -76,6 +76,15 @@ export class ScanCancellationService {
     return this.controllers.get(scanId)?.signal.aborted === true;
   }
 
+  /**
+   * Existe execução ativa deste scan nesta instância? Só consulta o mapa —
+   * ao contrário de `cancel()`, NÃO cria um AbortController fantasma.
+   * Usado pelo cancel/reconciliação para detectar scans órfãos (sem worker).
+   */
+  isExecuting(scanId: string): boolean {
+    return this.controllers.has(scanId);
+  }
+
   throwIfCancelled(scanId?: string): void {
     if (this.isCancelled(scanId)) throw new ScanCancelledError(scanId);
   }

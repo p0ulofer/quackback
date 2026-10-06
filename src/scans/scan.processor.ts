@@ -252,8 +252,10 @@ export class ScanProcessor extends WorkerHost {
   @OnWorkerEvent('stalled')
   onJobStalled(jobId: string): void {
     this.logger.warn(
-      `Job ${jobId} stalled (container/worker caiu no meio) — será reexecutado ` +
-        'uma vez; se estourar maxStalledCount vira failed e o scan é marcado FAILED',
+      `Job ${jobId} stalled (worker parou de responder/confirmar o lock): ` +
+        'com tentativas restantes o BullMQ o reexecuta; ao estourar ' +
+        'maxStalledCount o job vira failed (evento abaixo) e o scan é ' +
+        'marcado FAILED',
     );
   }
 

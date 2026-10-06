@@ -54,6 +54,35 @@ export class DependencyAnalyzerWorker {
   }
 
   async analyze(targetUrl: string, scanId?: string): Promise<AnalysisResult> {
+    // TOOL_HTTPX_ENABLED=false: pula o módulo inteiro de análise de
+    // dependências com log claro (mesmo padrão do TOOL_NUCLEI_ENABLED).
+    // O scan completa normalmente e /dependencies/scan/:scanId devolve [].
+    if (!this.toolRunner.isToolEnabled('TOOL_HTTPX_ENABLED', true)) {
+      this.logger.log(
+        'Análise de dependências desabilitada via configuração ' +
+          '(TOOL_HTTPX_ENABLED=false) — módulo pulado',
+      );
+      return {
+        vulnerabilities: [
+          {
+            title: 'Análise de dependências desabilitada nesta execução',
+            description:
+              'O módulo de análise de dependências foi intencionalmente desativado via configuração (TOOL_HTTPX_ENABLED=false). Para ativar, defina TOOL_HTTPX_ENABLED=true.',
+            severity: Severity.INFO,
+            confidence: Confidence.HIGH,
+            module: ScanModule.DEPENDENCY_ANALYZER,
+            affectedEndpoint: targetUrl,
+            evidence: 'TOOL_HTTPX_ENABLED=false',
+            recommendation:
+              'Para executar a análise de dependências (manifestos, scripts, source maps e httpx), defina TOOL_HTTPX_ENABLED=true na configuração.',
+            cweId: 'CWE-1104',
+            source: 'dependency-analyzer-skipped',
+          },
+        ],
+        dependencies: [],
+      };
+    }
+
     this.logger.log(`Analyzing dependencies: ${targetUrl}`);
     const vulnerabilities: VulnerabilityFinding[] = [];
     const dependencies: DependencyFinding[] = [];
@@ -532,6 +561,21 @@ export class DependencyAnalyzerWorker {
     // orçamento de CPU/memória do Render free.
     const threads = this.toolRunner.getConcurrency('HTTPX_THREADS', 10);
 
+    // Limites do processo Go: GOMEMLIMIT/GOGC seguram o pico (o wappalyzer
+    // do -json soma ~160MB; sem limite o httpx chega a ~290MB).
+    const env = {
+      GOMEMLIMIT: this.toolRunner.getString(
+        'TOOL_HTTPX_GOMEMLIMIT',
+        TOOL_DEFAULTS.httpxGomeMlimit,
+      ),
+      GOGC: this.toolRunner.getString(
+        'TOOL_HTTPX_GOGC',
+        TOOL_DEFAULTS.httpxGogc,
+      ),
+    };
+
+    const responseBytes = String(TOOL_DEFAULTS.httpxResponseBytes);
+
     const result = await this.toolRunner.run(
       {
         binary: bin,
@@ -541,17 +585,27 @@ export class DependencyAnalyzerWorker {
           '-json',
           '-silent',
           '-no-color',
+          // Sem update check (evita tráfego extra em rede limitada).
+          '-duc',
           '-timeout',
           '10',
           '-threads',
           String(threads),
           '-follow-redirects',
+          // Redirecionamentos limitados (default do httpx: 10).
+          '-maxr',
+          '3',
+          // Corpo lido/salvo limitado (default do httpx: 50MB).
+          '-rstr',
+          responseBytes,
+          '-rsts',
+          responseBytes,
         ],
         timeoutMs: this.toolRunner.getTimeoutMs(
           'TOOL_TIMEOUT_HTTPX',
           TOOL_DEFAULTS.timeoutsMs.httpx,
         ),
-        maxBuffer: 32 * 1024 * 1024,
+        env,
       },
       scanId,
     );
@@ -563,24 +617,30 @@ export class DependencyAnalyzerWorker {
     );
 
     if (!result.available || !result.stdout) {
-      const reason = !result.available
-        ? 'binário indisponível'
-        : result.timedOut
-          ? 'timeout na execução'
+      const timedOut = result.timedOut;
+      const reason = timedOut
+        ? 'etapa ignorada por timeout'
+        : !result.available
+          ? 'binário indisponível'
           : 'sem saída';
       this.logger.warn(
-        `httpx: sem saída — available=${result.available}, exitCode=${result.exitCode}, timedOut=${result.timedOut}`,
+        `httpx: ${reason} — available=${result.available}, exitCode=${result.exitCode}, timedOut=${result.timedOut}, duração=${result.durationMs}ms`,
       );
       vulns.push({
-        title: 'Verificação httpx não pôde ser concluída',
-        description: `O httpx não gerou resultado confiável (${reason}). Possíveis causas: timeout, erro de execução, ou resposta vazia.`,
+        title: timedOut
+          ? 'Análise httpx ignorada por timeout'
+          : 'Verificação httpx não pôde ser concluída',
+        description: timedOut
+          ? `A etapa de análise de dependências (httpx) foi ignorada por timeout após ${result.durationMs}ms (TOOL_TIMEOUT_HTTPX). O scan segue normalmente sem este enriquecimento; aumente TOOL_TIMEOUT_HTTPX se a etapa for necessária.`
+          : `O httpx não gerou resultado confiável (${reason}). Possíveis causas: erro de execução ou resposta vazia.`,
         severity: Severity.INFO,
         confidence: Confidence.HIGH,
         module: ScanModule.DEPENDENCY_ANALYZER,
         affectedEndpoint: baseUrl,
         evidence: `exitCode=${result.exitCode}, timedOut=${result.timedOut}`,
-        recommendation:
-          'A verificação pode ter falhado por timeout ou bloqueio de rede. Tente novamente ou verifique manualmente.',
+        recommendation: timedOut
+          ? 'Aumente TOOL_TIMEOUT_HTTPX (segundos) ou verifique manualmente as tecnologias do alvo.'
+          : 'A verificação pode ter falhado por erro de execução ou bloqueio de rede. Tente novamente ou verifique manualmente.',
         cweId: 'CWE-200',
         source: 'scan-incomplete',
       });

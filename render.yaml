@@ -86,3 +86,19 @@ services:
         sync: false
       - key: NUCLEI_CONCURRENCY
         sync: false
+      - key: TOOL_HTTPX_ENABLED
+        sync: false
+      - key: TOOL_HTTPX_GOMEMLIMIT
+        sync: false
+      - key: TOOL_HTTPX_GOGC
+        sync: false
+      - key: TOOL_MAX_OUTPUT_BYTES
+        sync: false
+      - key: SWAGGER_ENABLED
+        sync: false
+      - key: HTTPX_THREADS
+        sync: false
+      - key: FFUF_THREADS
+        sync: false
+      - key: FFUF_RATE
+        sync: false

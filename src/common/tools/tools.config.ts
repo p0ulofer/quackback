@@ -17,8 +17,18 @@ export const TOOL_DEFAULTS = {
     nuclei: 360_000,
     nikto: 300_000,
     testssl: 240_000,
-    httpx: 30_000,
+    // httpx com GOMEMLIMIT+GOGC ativos é ~1.5x mais lento (~30s isolado,
+    // mais sob competição de CPU); 60s cabe no --cpus 0.1 do Render free.
+    httpx: 60_000,
   },
+  // Teto de stdout/stderr acumulado em memória por ferramenta
+  // (TOOL_MAX_OUTPUT_BYTES sobrescreve).
+  maxOutputBytes: 16 * 1024 * 1024,
+  // Limites de memória do processo httpx (Go): soft limit do GC e agressividade.
+  httpxGomeMlimit: '160MiB',
+  httpxGogc: '75',
+  // Limite de bytes do corpo lido/salvo pelo httpx (default dele é 50MB).
+  httpxResponseBytes: 65_536,
   interToolDelayMs: 250,
   geminiRatePerMinute: 20,
   geminiModel: 'gemini-2.0-flash',

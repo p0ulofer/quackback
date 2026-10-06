@@ -8,18 +8,25 @@ import {
   Logger,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, In } from 'typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
-import { Queue, Job } from 'bullmq';
+import { Queue, Job, JobsOptions } from 'bullmq';
+import { ConfigService } from '@nestjs/config';
 import { Scan } from './scan.entity';
 import { CreateScanDto } from './dto/create-scan.dto';
 import { ScanStatus, ScanModule } from '../common/enums';
 import { UrlSafetyService } from '../common/security/url-safety.service';
 import { ScanCancellationService } from '../common/cancellation/scan-cancellation.service';
 
+/** Motivo de falha quando a execução de um scan RUNNING é perdida. */
+const INTERRUPTED_MESSAGE = 'Interrompido por reinício do servidor';
+/** Tipos de job do BullMQ considerados "fila viva" para um scan. */
+const QUEUE_JOB_STATES = ['waiting', 'delayed', 'prioritized', 'active'] as const;
+
 @Injectable()
 export class ScansService implements OnModuleInit {
   private readonly logger = new Logger(ScansService.name);
+  private reconcileTimer?: NodeJS.Timeout;
 
   constructor(
     @InjectRepository(Scan)
@@ -28,33 +35,42 @@ export class ScansService implements OnModuleInit {
     private readonly scanQueue: Queue,
     private readonly urlSafetyService: UrlSafetyService,
     private readonly cancellation: ScanCancellationService,
+    private readonly config: ConfigService,
   ) {}
 
-  async onModuleInit(): Promise<void> {
-    // Reconciliação de boot: um cancelamento interrompido por restart do
-    // container não pode deixar o scan preso em CANCELLING.
-    try {
-      const result = await this.scanRepository
-        .createQueryBuilder()
-        .update(Scan)
-        .set({
-          status: ScanStatus.CANCELLED,
-          completedAt: new Date(),
-          updatedAt: new Date(),
-        })
-        .where('status = :status', { status: ScanStatus.CANCELLING })
-        .execute();
+  /** Intervalo da reconciliação periódica de scans órfãos (padrão: 5 min). */
+  private get reconcileIntervalMs(): number {
+    const parsed = parseInt(
+      this.config.get<string>('SCAN_RECONCILE_INTERVAL_MS') ?? '',
+      10,
+    );
+    return Number.isFinite(parsed) && parsed >= 1000 ? parsed : 300_000;
+  }
 
-      if (result.affected) {
-        this.logger.warn(
-          `Reconciliação de boot: ${result.affected} scan(s) em CANCELLING -> CANCELLED`,
-        );
-      }
-    } catch (error) {
-      this.logger.error(
-        `Falha na reconciliação de CANCELLING: ${(error as Error).message}`,
-      );
-    }
+  /**
+   * Tolerância antes de considerar um scan órfão: protege scans que acabaram
+   * de iniciar (job ainda não registrado/localmente) de serem corrigidos.
+   */
+  private get orphanGraceMs(): number {
+    const parsed = parseInt(
+      this.config.get<string>('SCAN_ORPHAN_GRACE_MS') ?? '',
+      10,
+    );
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 120_000;
+  }
+
+  async onModuleInit(): Promise<void> {
+    // Reconciliação de boot: um cancelamento/execução interrompido por restart
+    // do container não pode deixar o scan preso em CANCELLING/RUNNING.
+    await this.reconcileOrphanScans('boot');
+    this.reconcileTimer = setInterval(() => {
+      void this.reconcileOrphanScans('interval');
+    }, this.reconcileIntervalMs);
+    this.reconcileTimer.unref?.();
+  }
+
+  onModuleDestroy(): void {
+    if (this.reconcileTimer) clearInterval(this.reconcileTimer);
   }
 
   async create(userId: string, createScanDto: CreateScanDto): Promise<Scan> {
@@ -79,21 +95,26 @@ export class ScansService implements OnModuleInit {
 
     // attempts: 1 — um scan que derruba o container não pode ser reprocessado
     // indefinidamente; stalled é tratado no processor (ver ScanProcessor).
-    await this.scanQueue.add(
-      'run-scan',
-      {
-        scanId: savedScan.id,
-        targetUrl: savedScan.targetUrl,
-        modules: savedScan.modules,
-      },
-      {
-        attempts: 1,
-        removeOnComplete: { age: 3600, count: 500 },
-        removeOnFail: { age: 86400, count: 500 },
-      },
-    );
+    await this.scanQueue.add('run-scan', this.scanJobData(savedScan), this.scanJobOptions());
 
     return savedScan;
+  }
+
+  /** Payload do job BullMQ de um scan (usado em create e reenfileiramento). */
+  private scanJobData(scan: Scan): { scanId: string; targetUrl: string; modules: ScanModule[] } {
+    return {
+      scanId: scan.id,
+      targetUrl: scan.targetUrl,
+      modules: scan.modules,
+    };
+  }
+
+  private scanJobOptions(): JobsOptions {
+    return {
+      attempts: 1,
+      removeOnComplete: { age: 3600, count: 500 },
+      removeOnFail: { age: 86400, count: 500 },
+    };
   }
 
   async findAllByUser(userId: string): Promise<Scan[]> {
@@ -172,6 +193,8 @@ export class ScansService implements OnModuleInit {
    * - PENDING: remove o job da fila e marca CANCELLED.
    * - RUNNING: marca CANCELLING e aborta/mata os processos filhos via
    *   ScanCancellationService; o worker finaliza como CANCELLED entre etapas.
+   * - RUNNING/CANCELLING órfão (sem worker local e sem job na fila): finaliza
+   *   direto como CANCELLED — ninguém mais o levaria a um estado final.
    * - Já CANCELLED/CANCELLING: idempotente (200 com mensagem).
    * - COMPLETED/FAILED: 409 com mensagem clara.
    */
@@ -200,12 +223,27 @@ export class ScansService implements OnModuleInit {
             `Scan já finalizado com status "${scan.status}" — não é possível cancelar.`,
           );
 
-        case ScanStatus.CANCELLING:
-          // Idempotente: reestimula o kill caso o pedido anterior tenha se
-          // perdido (ex.: worker morreu no meio do cancelamento).
-          this.cancellation.cancel(id);
+        case ScanStatus.CANCELLING: {
+          // Se há execução ativa (worker local ou job na fila), mantém o
+          // fluxo: reestimula o kill caso o pedido anterior tenha se perdido
+          // (ex.: worker morreu no meio do cancelamento).
+          if (await this.hasLiveExecution(id)) {
+            this.cancellation.cancel(id);
+            await this.removeJobsForScan(id);
+            return { message: 'Cancelamento já em andamento.', scan };
+          }
+          // Scan órfão: o worker que deveria finalizar não existe mais
+          // (container reiniciou / job sumiu do Redis). Finaliza aqui.
           await this.removeJobsForScan(id);
-          return { message: 'Cancelamento já em andamento.', scan };
+          if (await this.finalizeCancelled(id)) {
+            return {
+              message: 'Scan cancelado (nenhuma execução ativa).',
+              scan: await this.requireScan(id),
+            };
+          }
+          // Corrida: alguém finalizou exatamente agora — reavalia.
+          break;
+        }
 
         case ScanStatus.PENDING: {
           const cancelled = await this.transition(
@@ -228,6 +266,21 @@ export class ScansService implements OnModuleInit {
         }
 
         case ScanStatus.RUNNING: {
+          // RUNNING sem worker local e sem job na fila = órfão (container
+          // reiniciou e o job sumiu do Redis). Ninguém levaria o scan a um
+          // estado final — finaliza o cancelamento aqui mesmo.
+          if (!(await this.hasLiveExecution(id))) {
+            await this.removeJobsForScan(id);
+            if (await this.finalizeCancelled(id)) {
+              return {
+                message: 'Scan cancelado (nenhuma execução ativa).',
+                scan: await this.requireScan(id),
+              };
+            }
+            // Corrida: o worker terminou exatamente agora — reavalia.
+            break;
+          }
+
           const cancelling = await this.transition(
             id,
             [ScanStatus.RUNNING],
@@ -317,6 +370,128 @@ export class ScansService implements OnModuleInit {
     } catch (error) {
       this.logger.warn(
         `Falha ao limpar jobs do scan ${scanId}: ${(error as Error).message}`,
+      );
+    }
+  }
+
+  /**
+   * Há execução viva do scan? Worker local registrado OU job na fila.
+   * Se a fila não puder ser consultada, assume que há (conservador: mantém
+   * o fluxo normal de cancelamento em vez de finalizar às cegas).
+   */
+  private async hasLiveExecution(scanId: string): Promise<boolean> {
+    if (this.cancellation.isExecuting(scanId)) return true;
+    try {
+      const jobs = await this.scanQueue.getJobs([...QUEUE_JOB_STATES]);
+      return jobs.some((job) => job.data?.scanId === scanId);
+    } catch (error) {
+      this.logger.warn(
+        `Não foi possível verificar jobs do scan ${scanId}: ${(error as Error).message}`,
+      );
+      return true;
+    }
+  }
+
+  /** ScanIds com job na fila (waiting/delayed/prioritized/active). */
+  private async getJobScanIds(): Promise<Set<string>> {
+    const jobs = await this.scanQueue.getJobs([...QUEUE_JOB_STATES]);
+    const ids = new Set<string>();
+    for (const job of jobs) {
+      if (job.data?.scanId) ids.add(job.data.scanId as string);
+    }
+    return ids;
+  }
+
+  /**
+   * Reconciliação de scans órfãos (boot + periódica): scans em RUNNING,
+   * CANCELLING ou PENDING sem job correspondente na fila e sem execução
+   * local são corrigidos:
+   *
+   * - CANCELLING -> CANCELLED (o worker que finalizaria não existe mais)
+   * - RUNNING -> FAILED "Interrompido por reinício do servidor"
+   * - PENDING sem job -> reenfileirado (o scan não falhou; a fila perdeu o
+   *   job). Se o reenfileiramento falhar -> FAILED com motivo claro.
+   *
+   * Scans com job na fila, em execução nesta instância ou mais novos que a
+   * tolerância (SCAN_ORPHAN_GRACE_MS) não são tocados.
+   */
+  async reconcileOrphanScans(trigger: 'boot' | 'interval'): Promise<void> {
+    try {
+      const scans = await this.scanRepository.find({
+        where: {
+          status: In([
+            ScanStatus.RUNNING,
+            ScanStatus.CANCELLING,
+            ScanStatus.PENDING,
+          ]),
+        },
+      });
+      if (scans.length === 0) return;
+
+      const jobScanIds = await this.getJobScanIds();
+      const now = Date.now();
+      const graceMs = this.orphanGraceMs;
+
+      let failed = 0;
+      let cancelled = 0;
+      let requeued = 0;
+
+      for (const scan of scans) {
+        if (jobScanIds.has(scan.id)) continue; // fila cuida do job
+        if (this.cancellation.isExecuting(scan.id)) continue; // worker local
+
+        const touchedAt = scan.updatedAt ?? scan.createdAt;
+        const age = now - new Date(touchedAt).getTime();
+        if (age < graceMs) continue; // acabou de iniciar — ainda não é órfão
+
+        if (scan.status === ScanStatus.CANCELLING) {
+          if (await this.finalizeCancelled(scan.id)) {
+            cancelled += 1;
+          }
+        } else if (scan.status === ScanStatus.RUNNING) {
+          const interrupted = await this.transition(
+            scan.id,
+            [ScanStatus.RUNNING],
+            ScanStatus.FAILED,
+            {
+              completedAt: new Date(),
+              errorMessage: INTERRUPTED_MESSAGE,
+            },
+          );
+          if (interrupted) failed += 1;
+        } else {
+          // PENDING sem job: reenfileira em vez de falhar o scan.
+          try {
+            await this.scanQueue.add(
+              'run-scan',
+              this.scanJobData(scan),
+              this.scanJobOptions(),
+            );
+            requeued += 1;
+          } catch (error) {
+            const marked = await this.transition(
+              scan.id,
+              [ScanStatus.PENDING],
+              ScanStatus.FAILED,
+              {
+                completedAt: new Date(),
+                errorMessage: `Não foi possível reenfileirar o scan: ${(error as Error).message}`,
+              },
+            );
+            if (marked) failed += 1;
+          }
+        }
+      }
+
+      if (cancelled || failed || requeued) {
+        this.logger.warn(
+          `Reconciliação (${trigger}): ${cancelled} CANCELLING->CANCELLED, ` +
+            `${failed} ->FAILED, ${requeued} reenfileirado(s)`,
+        );
+      }
+    } catch (error) {
+      this.logger.error(
+        `Falha na reconciliação de scans órfãos (${trigger}): ${(error as Error).message}`,
       );
     }
   }

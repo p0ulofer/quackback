@@ -13,7 +13,7 @@ describe('ScansService.cancel', () => {
     createQueryBuilder: jest.Mock;
   };
   let queue: { getJobs: jest.Mock; add: jest.Mock };
-  let cancellation: { cancel: jest.Mock };
+  let cancellation: { cancel: jest.Mock; isExecuting: jest.Mock };
   let executeResult: { affected: number };
 
   const scanRow = (overrides: Partial<Record<string, unknown>> = {}) => ({
@@ -43,13 +43,18 @@ describe('ScansService.cancel', () => {
       getJobs: jest.fn().mockResolvedValue([]),
       add: jest.fn(),
     };
-    cancellation = { cancel: jest.fn() };
+    // Padrão: worker local ativo (fluxo normal de cancelamento).
+    cancellation = {
+      cancel: jest.fn(),
+      isExecuting: jest.fn().mockReturnValue(true),
+    };
 
     service = new ScansService(
       repository as any,
       queue as any,
       { validate: jest.fn() } as any,
       cancellation as any,
+      { get: jest.fn() } as any,
     );
   });
 
@@ -110,6 +115,67 @@ describe('ScansService.cancel', () => {
     const result = await service.cancel('scan-1', 'user-1');
 
     expect(result.message).toContain('já em andamento');
+    expect(cancellation.cancel).toHaveBeenCalledWith('scan-1');
+  });
+
+  it('cancela scan RUNNING órfão (sem worker e sem job): finaliza CANCELLED sem passar por CANCELLING', async () => {
+    cancellation.isExecuting.mockReturnValue(false); // nenhum AbortController local
+    // queue.getJobs já resolve [] — nenhum job na fila
+    repository.findOne
+      .mockResolvedValueOnce(scanRow({ status: ScanStatus.RUNNING }))
+      .mockResolvedValueOnce(scanRow({ status: ScanStatus.CANCELLED }));
+
+    const result = await service.cancel('scan-1', 'user-1');
+
+    expect(result.message).toContain('nenhuma execução ativa');
+    expect(result.scan.status).toBe(ScanStatus.CANCELLED);
+    const qb = repository.createQueryBuilder();
+    expect(qb.set).toHaveBeenCalledWith(
+      expect.objectContaining({ status: ScanStatus.CANCELLED }),
+    );
+    expect(qb.set).not.toHaveBeenCalledWith(
+      expect.objectContaining({ status: ScanStatus.CANCELLING }),
+    );
+    // nada de sinal de cancel para um scan sem execução (evita controller órfão)
+    expect(cancellation.cancel).not.toHaveBeenCalled();
+  });
+
+  it('cancela scan CANCELLING órfão (sem worker e sem job): finaliza como CANCELLED', async () => {
+    cancellation.isExecuting.mockReturnValue(false);
+    repository.findOne
+      .mockResolvedValueOnce(scanRow({ status: ScanStatus.CANCELLING }))
+      .mockResolvedValueOnce(scanRow({ status: ScanStatus.CANCELLED }));
+
+    const result = await service.cancel('scan-1', 'user-1');
+
+    expect(result.message).toContain('nenhuma execução ativa');
+    expect(result.scan.status).toBe(ScanStatus.CANCELLED);
+    expect(cancellation.cancel).not.toHaveBeenCalled();
+  });
+
+  it('RUNNING com job na fila (mesmo sem worker local): mantém o fluxo CANCELLING', async () => {
+    cancellation.isExecuting.mockReturnValue(false);
+    queue.getJobs.mockResolvedValue([{ data: { scanId: 'scan-1' } }]);
+    repository.findOne
+      .mockResolvedValueOnce(scanRow({ status: ScanStatus.RUNNING }))
+      .mockResolvedValueOnce(scanRow({ status: ScanStatus.CANCELLING }));
+
+    const result = await service.cancel('scan-1', 'user-1');
+
+    expect(result.scan.status).toBe(ScanStatus.CANCELLING);
+    expect(cancellation.cancel).toHaveBeenCalledWith('scan-1');
+  });
+
+  it('fila inacessável: assume execução ativa e mantém o fluxo normal (não finaliza às cegas)', async () => {
+    cancellation.isExecuting.mockReturnValue(false);
+    queue.getJobs.mockRejectedValue(new Error('redis indisponível'));
+    repository.findOne
+      .mockResolvedValueOnce(scanRow({ status: ScanStatus.RUNNING }))
+      .mockResolvedValueOnce(scanRow({ status: ScanStatus.CANCELLING }));
+
+    const result = await service.cancel('scan-1', 'user-1');
+
+    expect(result.scan.status).toBe(ScanStatus.CANCELLING);
     expect(cancellation.cancel).toHaveBeenCalledWith('scan-1');
   });
 
@@ -209,6 +275,7 @@ describe('ScansService.transições atômicas', () => {
       { getJobs: jest.fn(), add: jest.fn() } as any,
       {} as any,
       { cancel: jest.fn() } as any,
+      { get: jest.fn() } as any,
     );
   });
 
