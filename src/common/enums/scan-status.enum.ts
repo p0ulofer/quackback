@@ -3,5 +3,6 @@ export enum ScanStatus {
   RUNNING = 'running',
   COMPLETED = 'completed',
   FAILED = 'failed',
+  CANCELLING = 'cancelling',
   CANCELLED = 'cancelled',
 }

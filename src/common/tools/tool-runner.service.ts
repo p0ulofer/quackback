@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
 import { TOOL_DEFAULTS } from './tools.config';
+import { ScanCancellationService } from '../cancellation/scan-cancellation.service';
 
 export interface ToolRunOptions {
   binary: string;
@@ -31,7 +32,10 @@ export class ToolRunnerService {
   private readonly availability = new Map<string, Promise<boolean>>();
   private queue: Promise<void> = Promise.resolve();
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private readonly cancellation: ScanCancellationService,
+  ) {}
 
   get scanMode(): 'normal' | 'lab' {
     const mode = this.config.get<string>('SCAN_MODE') || 'normal';
@@ -58,6 +62,22 @@ export class ToolRunnerService {
     const raw = this.config.get<string>(envKey);
     if (raw === undefined || raw === null || raw === '') return defaultEnabled;
     return raw === 'true' || raw === '1';
+  }
+
+  /**
+   * Nice level aplicado aos processos dos scanners (quanto maior, menor a
+   * prioridade). Padrão 10; 0 desativa o nice.
+   */
+  getNiceLevel(): number {
+    const raw = this.config.get<string>('NICE_LEVEL');
+    if (raw === undefined || raw === null || raw === '') return 10;
+    const parsed = parseInt(raw, 10);
+    if (!Number.isFinite(parsed) || parsed < 0) return 10;
+    return Math.min(parsed, 19);
+  }
+
+  isCancelled(scanId?: string): boolean {
+    return this.cancellation.isCancelled(scanId);
   }
 
   getSeclistsDir(): string {
@@ -115,8 +135,15 @@ export class ToolRunnerService {
     }
   }
 
-  tmpPath(prefix: string): string {
-    return path.join(os.tmpdir(), `${prefix}-${randomUUID()}`);
+  tmpPath(prefix: string, scanId?: string): string {
+    const filePath = path.join(os.tmpdir(), `${prefix}-${randomUUID()}`);
+    if (scanId) this.cancellation.trackTempFile(scanId, filePath);
+    return filePath;
+  }
+
+  /** Registra um arquivo derivado (ex.: `${base}.json`) para limpeza no cancel. */
+  trackTempFile(scanId: string | undefined, filePath: string): void {
+    if (scanId) this.cancellation.trackTempFile(scanId, filePath);
   }
 
   async readJsonFile(filePath: string): Promise<unknown> {
@@ -132,6 +159,7 @@ export class ToolRunnerService {
   }
 
   async removeFile(filePath: string): Promise<void> {
+    this.cancellation.untrackTempFile(filePath);
     try {
       await fs.unlink(filePath);
     } catch {
@@ -139,14 +167,14 @@ export class ToolRunnerService {
     }
   }
 
-  run(options: ToolRunOptions): Promise<ToolRunResult> {
+  run(options: ToolRunOptions, scanId?: string): Promise<ToolRunResult> {
     const interToolDelayMs = parseInt(
       this.config.get<string>('TOOL_DELAY_MS') ||
         String(TOOL_DEFAULTS.interToolDelayMs),
       10,
     );
 
-    const result = this.queue.then(() => this.execute(options));
+    const result = this.queue.then(() => this.execute(options, scanId));
     this.queue = result.then(
       () => new Promise<void>((r) => setTimeout(r, interToolDelayMs)),
       () => new Promise<void>((r) => setTimeout(r, interToolDelayMs)),
@@ -154,8 +182,26 @@ export class ToolRunnerService {
     return result;
   }
 
-  private async execute(options: ToolRunOptions): Promise<ToolRunResult> {
+  private async execute(
+    options: ToolRunOptions,
+    scanId?: string,
+  ): Promise<ToolRunResult> {
     const start = Date.now();
+
+    // Scan cancelado enquanto o tool esperava na fila interna: não spawna.
+    if (scanId && this.cancellation.isCancelled(scanId)) {
+      this.logger.warn(
+        `Execução de ${options.binary} pulada: scan ${scanId} cancelado`,
+      );
+      return {
+        available: true,
+        stdout: '',
+        stderr: 'scan cancelado antes da execução',
+        exitCode: null,
+        durationMs: 0,
+        timedOut: false,
+      };
+    }
 
     const available = await this.isAvailable(options.binary);
     if (!available) {
@@ -173,16 +219,30 @@ export class ToolRunnerService {
     const timeoutMs = options.timeoutMs ?? 60_000;
     const maxBuffer = options.maxBuffer ?? 64 * 1024 * 1024;
 
+    // Prioridade baixa para não starvar a API (nice, quando disponível).
+    let command = options.binary;
+    let args = options.args;
+    const niceLevel = this.getNiceLevel();
+    if (niceLevel > 0 && (await this.isAvailable('nice'))) {
+      command = 'nice';
+      args = ['-n', String(niceLevel), options.binary, ...options.args];
+    }
+
     return new Promise<ToolRunResult>((resolve) => {
       let stdout = '';
       let stderr = '';
       let settled = false;
 
-      const child = spawn(options.binary, options.args, {
+      const child = spawn(command, args, {
         cwd: options.cwd,
         env: { ...process.env, ...options.env },
         stdio: ['ignore', 'pipe', 'pipe'],
+        // Grupo de processos próprio: cancelamento mata a árvore inteira
+        // com process.kill(-pid, ...), sem deixar órfãos.
+        detached: true,
       });
+
+      if (scanId) this.cancellation.trackProcess(scanId, child);
 
       const timer = setTimeout(() => {
         if (settled) return;

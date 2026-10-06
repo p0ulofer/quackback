@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Severity, Confidence, ScanModule } from '../../common/enums';
 import { VulnerabilityFinding } from '../../common/types/findings';
 import { ToolRunnerService } from '../../common/tools/tool-runner.service';
+import { ScanCancellationService } from '../../common/cancellation/scan-cancellation.service';
 import { ReportGeneratorService } from '../../ai/report-generator.service';
 import { RawEvidenceItem } from '../../ai/gemini.service';
 import { TOOL_DEFAULTS } from '../../common/tools/tools.config';
@@ -29,14 +30,15 @@ export class NucleiWorker {
   constructor(
     private readonly toolRunner: ToolRunnerService,
     private readonly reportGenerator: ReportGeneratorService,
+    private readonly cancellation: ScanCancellationService,
   ) {}
 
-  async scan(targetUrl: string): Promise<{ vulnerabilities: VulnerabilityFinding[]; routesTested: number }> {
-    const vulnerabilities = await this.runNuclei(targetUrl);
+  async scan(targetUrl: string, scanId?: string): Promise<{ vulnerabilities: VulnerabilityFinding[]; routesTested: number }> {
+    const vulnerabilities = await this.runNuclei(targetUrl, scanId);
     return { vulnerabilities, routesTested: 0 };
   }
 
-  private async runNuclei(baseUrl: string): Promise<VulnerabilityFinding[]> {
+  private async runNuclei(baseUrl: string, scanId?: string): Promise<VulnerabilityFinding[]> {
     if (!this.toolRunner.isToolEnabled('TOOL_NUCLEI_ENABLED', false)) {
       this.logger.log('Nuclei desabilitado via configuração (TOOL_NUCLEI_ENABLED=false)');
       return [
@@ -68,30 +70,35 @@ export class NucleiWorker {
       ? 'exposure,misconfiguration,headers,cve,default-login,tech'
       : 'exposure,misconfiguration,headers,cve';
 
-    const concurrency = this.toolRunner.getConcurrency('NUCLEI_CONCURRENCY', 50);
+    const concurrency = this.toolRunner.getConcurrency('NUCLEI_CONCURRENCY', 10);
 
-    const result = await this.toolRunner.run({
-      binary: bin,
-      args: [
-        '-u', baseUrl,
-        '-jsonl',
-        '-silent',
-        '-no-color',
-        '-severity', 'low,medium,high,critical',
-        '-tags', tags,
-        '-rate-limit', '50',
-        '-bulk-size', '20',
-        '-c', String(concurrency),
-        '-timeout', '10',
-        '-retries', '1',
-        '-no-interactsh',
-      ],
-      timeoutMs: this.toolRunner.getTimeoutMs(
-        'TOOL_TIMEOUT_NUCLEI',
-        TOOL_DEFAULTS.timeoutsMs.nuclei,
-      ),
-      maxBuffer: 128 * 1024 * 1024,
-    });
+    const result = await this.toolRunner.run(
+      {
+        binary: bin,
+        args: [
+          '-u', baseUrl,
+          '-jsonl',
+          '-silent',
+          '-no-color',
+          '-severity', 'low,medium,high,critical',
+          '-tags', tags,
+          '-rate-limit', '50',
+          '-bulk-size', '20',
+          '-c', String(concurrency),
+          '-timeout', '10',
+          '-retries', '1',
+          '-no-interactsh',
+        ],
+        timeoutMs: this.toolRunner.getTimeoutMs(
+          'TOOL_TIMEOUT_NUCLEI',
+          TOOL_DEFAULTS.timeoutsMs.nuclei,
+        ),
+        maxBuffer: 128 * 1024 * 1024,
+      },
+      scanId,
+    );
+
+    this.cancellation.throwIfCancelled(scanId);
 
     this.logger.log(
       `Nuclei finalizado: exitCode=${result.exitCode}, timedOut=${result.timedOut}, stdout=${result.stdout.length}B`,

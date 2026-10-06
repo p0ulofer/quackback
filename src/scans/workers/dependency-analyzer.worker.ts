@@ -8,6 +8,10 @@ import {
 import { EvidenceSanitizerService } from '../../common/security/evidence-sanitizer.service';
 import { Soft404Service } from '../../common/security/soft-404.service';
 import { ToolRunnerService } from '../../common/tools/tool-runner.service';
+import {
+  ScanCancellationService,
+  ScanCancelledError,
+} from '../../common/cancellation/scan-cancellation.service';
 import { TOOL_DEFAULTS } from '../../common/tools/tools.config';
 import {
   LIBRARY_FINGERPRINTS,
@@ -39,6 +43,7 @@ export class DependencyAnalyzerWorker {
     private readonly sanitizer: EvidenceSanitizerService,
     private readonly soft404Service: Soft404Service,
     private readonly toolRunner: ToolRunnerService,
+    private readonly cancellation: ScanCancellationService,
   ) {
     this.httpClient = axios.create({
       timeout: 4000,
@@ -48,7 +53,7 @@ export class DependencyAnalyzerWorker {
     });
   }
 
-  async analyze(targetUrl: string): Promise<AnalysisResult> {
+  async analyze(targetUrl: string, scanId?: string): Promise<AnalysisResult> {
     this.logger.log(`Analyzing dependencies: ${targetUrl}`);
     const vulnerabilities: VulnerabilityFinding[] = [];
     const dependencies: DependencyFinding[] = [];
@@ -59,22 +64,28 @@ export class DependencyAnalyzerWorker {
       const manifestResults = await this.checkManifestFiles(baseUrl);
       vulnerabilities.push(...manifestResults.vulnerabilities);
       dependencies.push(...manifestResults.dependencies);
+      this.cancellation.throwIfCancelled(scanId);
 
       const headerResults = await this.checkServerHeaders(baseUrl);
       vulnerabilities.push(...headerResults.vulnerabilities);
       dependencies.push(...headerResults.dependencies);
+      this.cancellation.throwIfCancelled(scanId);
 
       const clientResults = await this.checkClientSideScripts(baseUrl);
       vulnerabilities.push(...clientResults.vulnerabilities);
       dependencies.push(...clientResults.dependencies);
+      this.cancellation.throwIfCancelled(scanId);
 
       const sourceMapResults = await this.checkSourceMaps(baseUrl);
       vulnerabilities.push(...sourceMapResults);
+      this.cancellation.throwIfCancelled(scanId);
 
-      const httpxResults = await this.runHttpx(baseUrl);
+      const httpxResults = await this.runHttpx(baseUrl, scanId);
       vulnerabilities.push(...httpxResults.vulnerabilities);
       dependencies.push(...httpxResults.dependencies);
+      this.cancellation.throwIfCancelled(scanId);
     } catch (error) {
+      if (error instanceof ScanCancelledError) throw error;
       this.logger.error(
         `Dependency analysis error: ${(error as Error).message}`,
       );
@@ -503,7 +514,10 @@ export class DependencyAnalyzerWorker {
     return vulns;
   }
 
-  private async runHttpx(baseUrl: string): Promise<{
+  private async runHttpx(
+    baseUrl: string,
+    scanId?: string,
+  ): Promise<{
     vulnerabilities: VulnerabilityFinding[];
     dependencies: DependencyFinding[];
   }> {
@@ -514,26 +528,35 @@ export class DependencyAnalyzerWorker {
     if (!(await this.toolRunner.isAvailable(bin)))
       return { vulnerabilities: vulns, dependencies: deps };
 
-    const result = await this.toolRunner.run({
-      binary: bin,
-      args: [
-        '-u',
-        baseUrl,
-        '-json',
-        '-silent',
-        '-no-color',
-        '-timeout',
-        '10',
-        '-threads',
-        '50',
-        '-follow-redirects',
-      ],
-      timeoutMs: this.toolRunner.getTimeoutMs(
-        'TOOL_TIMEOUT_HTTPX',
-        TOOL_DEFAULTS.timeoutsMs.httpx,
-      ),
-      maxBuffer: 32 * 1024 * 1024,
-    });
+    // Threads configuráveis (HTTPX_THREADS, padrão 10) para caber no
+    // orçamento de CPU/memória do Render free.
+    const threads = this.toolRunner.getConcurrency('HTTPX_THREADS', 10);
+
+    const result = await this.toolRunner.run(
+      {
+        binary: bin,
+        args: [
+          '-u',
+          baseUrl,
+          '-json',
+          '-silent',
+          '-no-color',
+          '-timeout',
+          '10',
+          '-threads',
+          String(threads),
+          '-follow-redirects',
+        ],
+        timeoutMs: this.toolRunner.getTimeoutMs(
+          'TOOL_TIMEOUT_HTTPX',
+          TOOL_DEFAULTS.timeoutsMs.httpx,
+        ),
+        maxBuffer: 32 * 1024 * 1024,
+      },
+      scanId,
+    );
+
+    this.cancellation.throwIfCancelled(scanId);
 
     this.logger.log(
       `httpx finalizado: exitCode=${result.exitCode}, timedOut=${result.timedOut}`,

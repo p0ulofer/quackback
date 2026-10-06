@@ -49,4 +49,32 @@ export class ScansController {
   async findOne(@Param('id') id: string, @Request() req: any): Promise<Scan> {
     return this.scansService.findOneByUser(id, req.user.id);
   }
+
+  @Post(':id/cancel')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Cancel a scan (owner only)',
+    description:
+      'Cancela um scan pendente (remove o job da fila) ou em execução ' +
+      '(aborta e mata os processos dos scanners). Idempotente: repetir o ' +
+      'cancelamento responde 200 com mensagem; cancelar scan já finalizado ' +
+      'responde 409.',
+  })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Scan cancelado, já cancelado, ou cancelamento em andamento (idempotente)',
+  })
+  @ApiResponse({ status: 403, description: 'Scan pertence a outro usuário' })
+  @ApiResponse({ status: 404, description: 'Scan não encontrado' })
+  @ApiResponse({
+    status: 409,
+    description: 'Scan já finalizado (completed/failed) — não cancelável',
+  })
+  async cancel(
+    @Param('id') id: string,
+    @Request() req: any,
+  ): Promise<{ message: string; scan: Scan }> {
+    return this.scansService.cancel(id, req.user.id);
+  }
 }

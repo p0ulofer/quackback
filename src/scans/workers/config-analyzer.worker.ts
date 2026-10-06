@@ -7,6 +7,10 @@ import { VulnerabilityFinding } from '../../common/types/findings';
 import { EvidenceSanitizerService } from '../../common/security/evidence-sanitizer.service';
 import { Soft404Service } from '../../common/security/soft-404.service';
 import { ToolRunnerService } from '../../common/tools/tool-runner.service';
+import {
+  ScanCancellationService,
+  ScanCancelledError,
+} from '../../common/cancellation/scan-cancellation.service';
 import { ReportGeneratorService } from '../../ai/report-generator.service';
 import { RawEvidenceItem } from '../../ai/gemini.service';
 import { TOOL_DEFAULTS } from '../../common/tools/tools.config';
@@ -72,6 +76,7 @@ export class ConfigAnalyzerWorker {
     private readonly soft404Service: Soft404Service,
     private readonly toolRunner: ToolRunnerService,
     private readonly reportGenerator: ReportGeneratorService,
+    private readonly cancellation: ScanCancellationService,
   ) {
     this.httpClient = axios.create({
       timeout: 3000,
@@ -83,6 +88,7 @@ export class ConfigAnalyzerWorker {
 
   async analyze(
     targetUrl: string,
+    scanId?: string,
   ): Promise<{ vulnerabilities: VulnerabilityFinding[] }> {
     this.logger.log(`Analyzing configuration: ${targetUrl}`);
     const vulnerabilities: VulnerabilityFinding[] = [];
@@ -91,34 +97,45 @@ export class ConfigAnalyzerWorker {
       const baseUrl = this.normalizeUrl(targetUrl);
 
       const hasAuthSurface = await this.detectAuthenticatedSurface(baseUrl);
+      this.cancellation.throwIfCancelled(scanId);
 
       const corsResults = await this.checkCorsConfig(baseUrl, hasAuthSurface);
       vulnerabilities.push(...corsResults);
+      this.cancellation.throwIfCancelled(scanId);
 
       const envResults = await this.checkEnvFiles(baseUrl);
       vulnerabilities.push(...envResults);
+      this.cancellation.throwIfCancelled(scanId);
 
       const tlsResults = await this.checkTlsConfig(targetUrl);
       vulnerabilities.push(...tlsResults);
+      this.cancellation.throwIfCancelled(scanId);
 
-      const testsslResults = await this.runTestssl(targetUrl);
+      const testsslResults = await this.runTestssl(targetUrl, scanId);
       vulnerabilities.push(...testsslResults);
+      this.cancellation.throwIfCancelled(scanId);
 
       const credResults = await this.checkExposedCredentials(baseUrl);
       vulnerabilities.push(...credResults);
+      this.cancellation.throwIfCancelled(scanId);
 
       const headerResults = await this.checkSecurityHeaders(baseUrl);
       vulnerabilities.push(...headerResults);
+      this.cancellation.throwIfCancelled(scanId);
 
       const bannerResults = await this.checkServerBanners(baseUrl);
       vulnerabilities.push(...bannerResults);
+      this.cancellation.throwIfCancelled(scanId);
 
       const logResults = await this.checkLogEndpoints(baseUrl);
       vulnerabilities.push(...logResults);
+      this.cancellation.throwIfCancelled(scanId);
 
       const portResults = await this.checkExposedPorts(targetUrl);
       vulnerabilities.push(...portResults);
+      this.cancellation.throwIfCancelled(scanId);
     } catch (error) {
+      if (error instanceof ScanCancelledError) throw error;
       this.logger.error(`Config analysis error: ${(error as Error).message}`);
     }
 
@@ -737,7 +754,10 @@ export class ConfigAnalyzerWorker {
     });
   }
 
-  private async runTestssl(targetUrl: string): Promise<VulnerabilityFinding[]> {
+  private async runTestssl(
+    targetUrl: string,
+    scanId?: string,
+  ): Promise<VulnerabilityFinding[]> {
     const bin = this.toolRunner.getBin('TESTSSL_BIN', TOOL_DEFAULTS.testsslBin);
     if (!(await this.toolRunner.isAvailable(bin))) return [];
 
@@ -752,29 +772,35 @@ export class ConfigAnalyzerWorker {
 
     const host = parsedUrl.hostname;
     const port = parsedUrl.port || '443';
-    const jsonFile = this.toolRunner.tmpPath('testssl');
+    const jsonFile = this.toolRunner.tmpPath('testssl', scanId);
+    this.toolRunner.trackTempFile(scanId, `${jsonFile}.json`);
 
-    const result = await this.toolRunner.run({
-      binary: bin,
-      args: [
-        '--quiet',
-        '--color',
-        '0',
-        '--jsonfile',
-        jsonFile,
-        '--protocols',
-        '--vulnerabilities',
-        '--headers',
-        '--severity',
-        'LOW',
-        `${host}:${port}`,
-      ],
-      timeoutMs: this.toolRunner.getTimeoutMs(
-        'TOOL_TIMEOUT_TESTSSL',
-        TOOL_DEFAULTS.timeoutsMs.testssl,
-      ),
-      maxBuffer: 64 * 1024 * 1024,
-    });
+    const result = await this.toolRunner.run(
+      {
+        binary: bin,
+        args: [
+          '--quiet',
+          '--color',
+          '0',
+          '--jsonfile',
+          jsonFile,
+          '--protocols',
+          '--vulnerabilities',
+          '--headers',
+          '--severity',
+          'LOW',
+          `${host}:${port}`,
+        ],
+        timeoutMs: this.toolRunner.getTimeoutMs(
+          'TOOL_TIMEOUT_TESTSSL',
+          TOOL_DEFAULTS.timeoutsMs.testssl,
+        ),
+        maxBuffer: 64 * 1024 * 1024,
+      },
+      scanId,
+    );
+
+    this.cancellation.throwIfCancelled(scanId);
 
     this.logger.log(
       `testssl.sh finalizado: exitCode=${result.exitCode}, timedOut=${result.timedOut}`,

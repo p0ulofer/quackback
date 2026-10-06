@@ -6,6 +6,10 @@ import { VulnerabilityFinding } from '../../common/types/findings';
 import { EvidenceSanitizerService } from '../../common/security/evidence-sanitizer.service';
 import { Soft404Service } from '../../common/security/soft-404.service';
 import { ToolRunnerService } from '../../common/tools/tool-runner.service';
+import {
+  ScanCancellationService,
+  ScanCancelledError,
+} from '../../common/cancellation/scan-cancellation.service';
 import { ReportGeneratorService } from '../../ai/report-generator.service';
 import { RawEvidenceItem } from '../../ai/gemini.service';
 import { TOOL_DEFAULTS } from '../../common/tools/tools.config';
@@ -112,6 +116,7 @@ export class ApiScannerWorker {
     private readonly soft404Service: Soft404Service,
     private readonly toolRunner: ToolRunnerService,
     private readonly reportGenerator: ReportGeneratorService,
+    private readonly cancellation: ScanCancellationService,
   ) {
     this.httpClient = axios.create({
       timeout: 5000,
@@ -121,7 +126,7 @@ export class ApiScannerWorker {
     });
   }
 
-  async scan(targetUrl: string): Promise<ScanResult> {
+  async scan(targetUrl: string, scanId?: string): Promise<ScanResult> {
     this.logger.log(`Scanning API: ${targetUrl}`);
     const vulnerabilities: VulnerabilityFinding[] = [];
     let routesTested = 0;
@@ -130,37 +135,50 @@ export class ApiScannerWorker {
       const baseUrl = this.normalizeUrl(targetUrl);
 
       const hasAuthSurface = await this.detectAuthenticatedSurface(baseUrl);
+      this.cancellation.throwIfCancelled(scanId);
 
       const openApiPaths = await this.discoverOpenApiPaths(baseUrl);
+      this.cancellation.throwIfCancelled(scanId);
 
       const rateLimitResults = await this.checkRateLimiting(
         baseUrl,
         hasAuthSurface,
       );
       vulnerabilities.push(...rateLimitResults);
+      this.cancellation.throwIfCancelled(scanId);
 
       const methodResults = await this.checkHttpMethods(baseUrl, openApiPaths);
       vulnerabilities.push(...methodResults);
+      this.cancellation.throwIfCancelled(scanId);
 
       const devEndpointResults = await this.checkDevEndpoints(baseUrl);
       vulnerabilities.push(...devEndpointResults);
+      this.cancellation.throwIfCancelled(scanId);
 
       const swaggerResults = await this.checkSwaggerExposure(
         baseUrl,
         openApiPaths,
       );
       vulnerabilities.push(...swaggerResults);
+      this.cancellation.throwIfCancelled(scanId);
 
       const validationResults = await this.checkInputValidation(baseUrl);
       vulnerabilities.push(...validationResults);
+      this.cancellation.throwIfCancelled(scanId);
 
       const versionResults = await this.checkOldApiVersions(baseUrl);
       vulnerabilities.push(...versionResults);
+      this.cancellation.throwIfCancelled(scanId);
 
-      const webToolResults = await this.runWebTools(baseUrl, hasAuthSurface);
+      const webToolResults = await this.runWebTools(
+        baseUrl,
+        hasAuthSurface,
+        scanId,
+      );
       vulnerabilities.push(...webToolResults.findings);
       routesTested = webToolResults.routesTested;
     } catch (error) {
+      if (error instanceof ScanCancelledError) throw error;
       this.logger.error(`API scan error: ${(error as Error).message}`);
     }
 
@@ -590,18 +608,23 @@ export class ApiScannerWorker {
   private async runWebTools(
     baseUrl: string,
     hasAuthSurface?: boolean,
+    scanId?: string,
   ): Promise<{ findings: VulnerabilityFinding[]; routesTested: number }> {
     const findings: VulnerabilityFinding[] = [];
     let routesTested = 0;
 
     findings.push(
-      ...(await this.runNuclei(baseUrl, hasAuthSurface)),
+      ...(await this.runNuclei(baseUrl, hasAuthSurface, scanId)),
     );
-    const ffufResult = await this.runFfuf(baseUrl, hasAuthSurface);
+    this.cancellation.throwIfCancelled(scanId);
+
+    const ffufResult = await this.runFfuf(baseUrl, hasAuthSurface, scanId);
     findings.push(...ffufResult.findings);
     routesTested += ffufResult.routesTested;
+    this.cancellation.throwIfCancelled(scanId);
+
     findings.push(
-      ...(await this.runNikto(baseUrl, hasAuthSurface)),
+      ...(await this.runNikto(baseUrl, hasAuthSurface, scanId)),
     );
 
     return { findings, routesTested };
@@ -610,6 +633,7 @@ export class ApiScannerWorker {
   private async runNuclei(
     baseUrl: string,
     hasAuthSurface?: boolean,
+    scanId?: string,
   ): Promise<VulnerabilityFinding[]> {
     if (!this.toolRunner.isToolEnabled('TOOL_NUCLEI_ENABLED', false)) {
       this.logger.log(
@@ -641,38 +665,43 @@ export class ApiScannerWorker {
       ? 'exposure,misconfiguration,headers,cve,default-login,tech'
       : 'exposure,misconfiguration,headers,cve';
 
-    const concurrency = this.toolRunner.getConcurrency('NUCLEI_CONCURRENCY', 50);
+    const concurrency = this.toolRunner.getConcurrency('NUCLEI_CONCURRENCY', 10);
 
-    const result = await this.toolRunner.run({
-      binary: bin,
-      args: [
-        '-u',
-        baseUrl,
-        '-jsonl',
-        '-silent',
-        '-no-color',
-        '-severity',
-        'low,medium,high,critical',
-        '-tags',
-        tags,
-        '-rate-limit',
-        '50',
-        '-bulk-size',
-        '20',
-        '-c',
-        String(concurrency),
-        '-timeout',
-        '10',
-        '-retries',
-        '1',
-        '-no-interactsh',
-      ],
-      timeoutMs: this.toolRunner.getTimeoutMs(
-        'TOOL_TIMEOUT_NUCLEI',
-        TOOL_DEFAULTS.timeoutsMs.nuclei,
-      ),
-      maxBuffer: 128 * 1024 * 1024,
-    });
+    const result = await this.toolRunner.run(
+      {
+        binary: bin,
+        args: [
+          '-u',
+          baseUrl,
+          '-jsonl',
+          '-silent',
+          '-no-color',
+          '-severity',
+          'low,medium,high,critical',
+          '-tags',
+          tags,
+          '-rate-limit',
+          '50',
+          '-bulk-size',
+          '20',
+          '-c',
+          String(concurrency),
+          '-timeout',
+          '10',
+          '-retries',
+          '1',
+          '-no-interactsh',
+        ],
+        timeoutMs: this.toolRunner.getTimeoutMs(
+          'TOOL_TIMEOUT_NUCLEI',
+          TOOL_DEFAULTS.timeoutsMs.nuclei,
+        ),
+        maxBuffer: 128 * 1024 * 1024,
+      },
+      scanId,
+    );
+
+    this.cancellation.throwIfCancelled(scanId);
 
     this.logger.log(
       `Nuclei finalizado: exitCode=${result.exitCode}, timedOut=${result.timedOut}, stdout=${result.stdout.length}B, stderr=${result.stderr.length}B`,
@@ -755,6 +784,7 @@ export class ApiScannerWorker {
   private async runFfuf(
     baseUrl: string,
     hasAuthSurface?: boolean,
+    scanId?: string,
   ): Promise<{ findings: VulnerabilityFinding[]; routesTested: number }> {
     const bin = this.toolRunner.getBin('FFUF_BIN', TOOL_DEFAULTS.ffufBin);
     const wordlist = await this.toolRunner.getWordlist();
@@ -779,6 +809,11 @@ export class ApiScannerWorker {
 
     const homepageLength = await this.getHomepageLength(baseUrl);
 
+    // Carga reduzível por env: FFUF_THREADS (padrão 10) e FFUF_RATE
+    // (padrão 100 req/s) — a versão antiga fixava -t 50 sem limite de taxa.
+    const threads = this.toolRunner.getConcurrency('FFUF_THREADS', 10);
+    const rate = this.toolRunner.getConcurrency('FFUF_RATE', 100);
+
     const args = [
       '-u',
       `${baseUrl}/FUZZ`,
@@ -790,7 +825,9 @@ export class ApiScannerWorker {
       '-mc',
       '200,201,204,301,302,307,308',
       '-t',
-      '50',
+      String(threads),
+      '-rate',
+      String(rate),
       '-p',
       '0.15',
       '-timeout',
@@ -806,14 +843,19 @@ export class ApiScannerWorker {
       args.push('-fs', String(homepageLength));
     }
 
-    const result = await this.toolRunner.run({
-      binary: bin,
-      args,
-      timeoutMs: this.toolRunner.getTimeoutMs(
-        'TOOL_TIMEOUT_FFUF',
-        TOOL_DEFAULTS.timeoutsMs.ffuf,
-      ),
-    });
+    const result = await this.toolRunner.run(
+      {
+        binary: bin,
+        args,
+        timeoutMs: this.toolRunner.getTimeoutMs(
+          'TOOL_TIMEOUT_FFUF',
+          TOOL_DEFAULTS.timeoutsMs.ffuf,
+        ),
+      },
+      scanId,
+    );
+
+    this.cancellation.throwIfCancelled(scanId);
 
     this.logger.log(
       `ffuf finalizado: exitCode=${result.exitCode}, timedOut=${result.timedOut}`,
@@ -981,12 +1023,14 @@ export class ApiScannerWorker {
   private async runNikto(
     baseUrl: string,
     hasAuthSurface?: boolean,
+    scanId?: string,
   ): Promise<VulnerabilityFinding[]> {
     const bin = this.toolRunner.getBin('NIKTO_BIN', TOOL_DEFAULTS.niktoBin);
     if (!(await this.toolRunner.isAvailable(bin))) return [];
 
     const isLab = this.toolRunner.scanMode === 'lab';
-    const jsonFile = this.toolRunner.tmpPath('nikto');
+    const jsonFile = this.toolRunner.tmpPath('nikto', scanId);
+    this.toolRunner.trackTempFile(scanId, `${jsonFile}.json`);
 
     const args = [
       '-h',
@@ -1003,15 +1047,20 @@ export class ApiScannerWorker {
       args.push('-Tuning', '123');
     }
 
-    const result = await this.toolRunner.run({
-      binary: bin,
-      args,
-      timeoutMs: this.toolRunner.getTimeoutMs(
-        'TOOL_TIMEOUT_NIKTO',
-        TOOL_DEFAULTS.timeoutsMs.nikto,
-      ),
-      maxBuffer: 128 * 1024 * 1024,
-    });
+    const result = await this.toolRunner.run(
+      {
+        binary: bin,
+        args,
+        timeoutMs: this.toolRunner.getTimeoutMs(
+          'TOOL_TIMEOUT_NIKTO',
+          TOOL_DEFAULTS.timeoutsMs.nikto,
+        ),
+        maxBuffer: 128 * 1024 * 1024,
+      },
+      scanId,
+    );
+
+    this.cancellation.throwIfCancelled(scanId);
 
     this.logger.log(
       `Nikto finalizado: exitCode=${result.exitCode}, timedOut=${result.timedOut}`,
