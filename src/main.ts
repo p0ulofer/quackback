@@ -3,11 +3,20 @@ import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
+function normalizeOrigin(origin: string): string {
+  try {
+    return new URL(origin).origin;
+  } catch {
+    return origin;
+  }
+}
+
 function parseOrigins(raw: string | undefined): string[] {
   const origins = (raw || 'http://localhost:3000')
     .split(',')
     .map((origin) => origin.trim())
-    .filter((origin) => origin.length > 0);
+    .filter((origin) => origin.length > 0)
+    .map(normalizeOrigin);
   return origins.length > 0 ? origins : ['http://localhost:3000'];
 }
 
