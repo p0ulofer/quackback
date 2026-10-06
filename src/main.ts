@@ -3,8 +3,21 @@ import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
+function parseOrigins(raw: string | undefined): string[] {
+  const origins = (raw || 'http://localhost:3000')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0);
+  return origins.length > 0 ? origins : ['http://localhost:3000'];
+}
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+
+  const instance = app.getHttpAdapter().getInstance() as {
+    set: (setting: string, value: number) => void;
+  };
+  instance.set('trust proxy', 1);
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -14,7 +27,7 @@ async function bootstrap() {
   );
 
   app.enableCors({
-    origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+    origin: parseOrigins(process.env.FRONTEND_URL || process.env.CORS_ORIGIN),
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
     credentials: true,
   });
@@ -28,9 +41,9 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api', app, document);
 
-  const port = process.env.PORT ?? 3001;
-  await app.listen(port);
-  console.log(`🚀 QuackSec API running on http://localhost:${port}`);
+  const port = parseInt(process.env.PORT || '3001', 10) || 3001;
+  await app.listen(port, '0.0.0.0');
+  console.log(`🚀 QuackSec API running on http://0.0.0.0:${port}`);
   console.log(`📚 Swagger docs: http://localhost:${port}/api`);
 }
 void bootstrap();

@@ -1,5 +1,19 @@
-# ── Stage 1: build do app NestJS ─────────────────────────────────────────
-FROM node:22-alpine AS builder
+# syntax=docker/dockerfile:1
+
+# ── Stage 1: binários das ferramentas de scan (ffuf, httpx) ───────────────
+# Deve vir ANTES do COPY do código: o download só refaz se este script mudar.
+FROM alpine:3.20 AS tools
+
+RUN apk add --no-cache curl unzip
+
+COPY scripts/download-tools.sh /usr/local/bin/download-tools.sh
+
+ARG TARGETARCH=amd64
+RUN mkdir -p /opt/tools && \
+    TOOLS_ARCH=${TARGETARCH} TOOLS_DIR=/opt/tools sh /usr/local/bin/download-tools.sh
+
+# ── Stage 2: build do NestJS ─────────────────────────────────────────────
+FROM node:20-alpine AS build
 
 WORKDIR /app
 
@@ -9,49 +23,26 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-# ── Stage 2: runtime com ferramentas de scan ─────────────────────────────
-FROM node:22-alpine
+# ── Stage 3: imagem final de runtime ─────────────────────────────────────
+FROM node:20-alpine
 
 WORKDIR /app
 
-# Dependências das ferramentas + ferramentas de script.
-# Todo download de rede roda com `timeout` para falhar rápido em redes instáveis,
-# em vez de ficar reconectando e consumindo GB de disco (ver plano-de-implementacao3.md).
-# O SecLists NÃO é clonado aqui — fica no volume externo /wordlists (ver scripts/populate-wordlists.sh).
-RUN apk add --no-cache bash coreutils git perl openssl ca-certificates procps \
-      nikto dcron curl unzip \
-      perl-json perl-xml-writer perl-libwww perl-http-message \
-      perl-net-ssleay perl-io-socket-ssl && \
-    timeout 120 git clone --depth 1 https://github.com/drwetter/testssl.sh /opt/testssl && \
-    chmod +x /opt/testssl/testssl.sh
+ENV NODE_ENV=production
 
-# Wordlist mínima embutida como fallback (poucos KB) — usada quando o volume /wordlist não está montado.
+COPY package*.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
+COPY --from=build /app/dist ./dist
+COPY --from=tools /opt/tools/ /opt/tools/
+COPY wordlist /wordlist
 COPY assets/fallback-wordlist.txt /opt/wordlists/fallback.txt
 
-# Binários versionados no repositório (backend/tools) — ver tools/README.md.
-# Nada é compilado (go install) nem baixado no build: apenas COPY.
-# Atualizar versão é ação manual e intencional via scripts/download-tools.sh.
-COPY tools/ffuf tools/httpx /usr/local/bin/
-RUN chmod +x /usr/local/bin/ffuf /usr/local/bin/httpx
-
-ENV FFUF_BIN=ffuf \
-    HTTPX_BIN=httpx \
-    NIKTO_BIN=/usr/bin/nikto.pl \
-    TESTSSL_BIN=/opt/testssl/testssl.sh \
+# O código procura os binários pelo nome (ffuf, httpx) via PATH.
+ENV PATH="/opt/tools:${PATH}" \
     SECLISTS_DIR=/wordlist \
     FALLBACK_WORDLIST=/opt/wordlists/fallback.txt
 
-RUN mkdir -p /var/log
-
-COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
-
-COPY package*.json ./
-RUN npm ci
-
-COPY --from=builder /app/dist ./dist
-
-ENV NODE_ENV=production PORT=3001
 EXPOSE 3001
 
 CMD ["node", "dist/main.js"]

@@ -1,4 +1,6 @@
-# Shell scripts always use LF (prevents CRLF breaking Docker entrypoint)
+# Shell scripts sempre LF (evita CRLF quebrando entrypoint/build no Docker)
 *.sh text eol=lf
 docker-entrypoint.sh text eol=lf
 Dockerfile text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf

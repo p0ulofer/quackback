@@ -16,7 +16,7 @@ export class UrlSafetyService {
 
   constructor(private readonly configService: ConfigService) {
     this.allowPrivateUrls =
-      configService.get<string>('ALLOW_PRIVATE_URLS') === 'true';
+      this.configService.get<string>('ALLOW_PRIVATE_URLS') === 'true';
   }
 
   async validate(targetUrl: string): Promise<void> {
@@ -49,11 +49,18 @@ export class UrlSafetyService {
       throw new UrlValidationError('URL inválida: porta inválida.');
     }
 
-    const ip = await this.resolveHost(parsed.hostname);
+    if (this.allowPrivateUrls) {
+      return;
+    }
 
-    if (!this.allowPrivateUrls && this.isBlockedAddress(ip)) {
+    const addresses = await this.resolveHost(parsed.hostname);
+    const blocked = addresses.filter((address) =>
+      this.isBlockedAddress(address),
+    );
+
+    if (blocked.length > 0) {
       this.logger.warn(
-        `SSRF blocked: ${targetUrl} resolves to blocked address ${ip}`,
+        `SSRF blocked: ${targetUrl} resolve para endereço interno/privado (${blocked.join(', ')})`,
       );
       throw new UrlValidationError(
         'URL bloqueada: o host resolve para um endereço interno/privado (proteção SSRF).',
@@ -61,14 +68,20 @@ export class UrlSafetyService {
     }
   }
 
-  private async resolveHost(hostname: string): Promise<string> {
-    if (this.isIpLiteral(hostname)) {
-      return hostname;
+  private async resolveHost(hostname: string): Promise<string[]> {
+    const literal = this.normalizeIpLiteral(hostname);
+    if (literal) {
+      return [literal];
     }
 
     try {
-      const { address } = await lookup(hostname, { family: 4 });
-      return address;
+      const records = await lookup(hostname, { all: true, verbatim: true });
+      if (records.length === 0) {
+        throw new Error('nenhum registro');
+      }
+      return records.map(
+        (record) => this.normalizeIpLiteral(record.address) ?? record.address,
+      );
     } catch {
       throw new UrlValidationError(
         'URL inválida: não foi possível resolver o host informado.',
@@ -76,30 +89,50 @@ export class UrlSafetyService {
     }
   }
 
-  private isIpLiteral(host: string): boolean {
-    if (host.startsWith('[') && host.endsWith(']')) {
-      return true;
+  private normalizeIpLiteral(host: string): string | null {
+    let value = host.trim();
+    if (value.startsWith('[') && value.endsWith(']')) {
+      value = value.slice(1, -1);
     }
-    return /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+
+    if (!value.includes(':')) {
+      return /^\d{1,3}(\.\d{1,3}){3}$/.test(value) ? value : null;
+    }
+
+    const dotted = /^::(?:ffff:)?(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(value);
+    if (dotted) {
+      const parts = dotted[1].split('.').map(Number);
+      if (parts.every((part) => part >= 0 && part <= 255)) {
+        return dotted[1];
+      }
+      return value.toLowerCase();
+    }
+
+    const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(value);
+    if (hex) {
+      const high = parseInt(hex[1], 16);
+      const low = parseInt(hex[2], 16);
+      return `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`;
+    }
+
+    return value.toLowerCase();
   }
 
   private isBlockedAddress(address: string): boolean {
     const host = address.replace(/^\[|\]$/g, '');
-
-    if (host === '::1' || host === '0.0.0.0') {
-      return true;
-    }
-
     if (host.includes(':')) {
-      const lower = host.toLowerCase();
-      if (lower.startsWith('fc') || lower.startsWith('fd')) return true;
-      if (lower.startsWith('fe8')) return true;
-      return false;
+      return this.isBlockedIpv6(host.toLowerCase());
     }
+    return this.isBlockedIpv4(host);
+  }
 
+  private isBlockedIpv4(host: string): boolean {
     const parts = host.split('.').map(Number);
-    if (parts.length !== 4 || parts.some((p) => p < 0 || p > 255)) {
-      return false;
+    if (
+      parts.length !== 4 ||
+      parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)
+    ) {
+      return true;
     }
 
     const [a, b] = parts;
@@ -114,6 +147,20 @@ export class UrlSafetyService {
     if (a === 255) return true;
     if (a === 192 && b === 0) return true;
     if (a === 198 && (b === 18 || b === 19)) return true;
+
+    return false;
+  }
+
+  private isBlockedIpv6(host: string): boolean {
+    if (host === '::1' || host === '::') return true;
+
+    const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(host);
+    if (mapped) {
+      return this.isBlockedIpv4(mapped[1]);
+    }
+
+    if (host.startsWith('fc') || host.startsWith('fd')) return true;
+    if (/^fe[89a-f]/.test(host)) return true;
 
     return false;
   }

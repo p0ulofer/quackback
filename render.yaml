@@ -1,0 +1,87 @@
+# Render Blueprint — QuackSec backend (quackback)
+# Documentação: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: quackback
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    preDeployCommand: npm run db:migrate
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_SSL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: REDIS_HOST
+        sync: false
+      - key: REDIS_PORT
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: JWT_ACCESS_EXPIRATION
+        sync: false
+      - key: JWT_REFRESH_EXPIRATION
+        sync: false
+      - key: ALLOW_PRIVATE_URLS
+        sync: false
+      - key: SCAN_RATE_LIMIT_PER_MINUTE
+        sync: false
+      - key: SCAN_MODE
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
+      - key: GEMINI_RATE_LIMIT_PER_MINUTE
+        sync: false
+      - key: NVD_API_KEY
+        sync: false
+      - key: SECLISTS_DIR
+        sync: false
+      - key: FALLBACK_WORDLIST
+        sync: false
+      - key: WORDLIST_PATH
+        sync: false
+      - key: FFUF_WORDLIST
+        sync: false
+      - key: FFUF_WORDLIST_LAB
+        sync: false
+      - key: FFUF_BIN
+        sync: false
+      - key: HTTPX_BIN
+        sync: false
+      - key: NUCLEI_BIN
+        sync: false
+      - key: NIKTO_BIN
+        sync: false
+      - key: TESTSSL_BIN
+        sync: false
+      - key: TOOL_TIMEOUT_FFUF
+        sync: false
+      - key: TOOL_TIMEOUT_HTTPX
+        sync: false
+      - key: TOOL_TIMEOUT_NUCLEI
+        sync: false
+      - key: TOOL_TIMEOUT_NIKTO
+        sync: false
+      - key: TOOL_TIMEOUT_TESTSSL
+        sync: false
+      - key: TOOL_DELAY_MS
+        sync: false
+      - key: TOOL_NUCLEI_ENABLED
+        sync: false
+      - key: NUCLEI_CONCURRENCY
+        sync: false

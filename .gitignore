@@ -1,19 +1,17 @@
 # dependencies
 node_modules/
 
-#tools
-tools/ffuf
-tools/httpx
-tools/nuclei
+# tools — binários baixados por scripts/download-tools.sh (nunca versionar)
+tools/*
+!tools/README.md
 
 # build
 dist/
 coverage/
 
-# env files — .env contém segredos (GEMINI_API_KEY, credenciais, etc)
+# env files — .env contém segredos (DATABASE_URL, GEMINI_API_KEY, etc)
 .env
-.env.local
-.env.*.local
+.env.*
 !.env.example
 
 # debug / logs

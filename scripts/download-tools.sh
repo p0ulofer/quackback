@@ -1,11 +1,11 @@
-
 #!/bin/sh
 # Baixa os binários compilados (ffuf, httpx) das releases oficiais no GitHub
-# e os versiona em <repo>/backend/tools — UMA ÚNICA VEZ, fora do build da imagem.
-# O Dockerfile apenas faz COPY de ./tools (sem go install, sem download no build).
+# para <repo>/tools — usados pelo estágio `tools` do Dockerfile.
+# Os binários NÃO são versionados (tools/* está no .gitignore): este script
+# roda dentro do build da imagem e baixa tudo do zero.
 #
 # Versões pinadas de propósito: atualizar ferramenta é ação manual e intencional
-# (baixar, substituir no repo, commit) — builds previsíveis e reproduzíveis.
+# (alterar a versão abaixo e fazer push — o próximo build da imagem usa a nova).
 #
 # Uso:
 #   sh scripts/download-tools.sh                    # linux/amd64 (produção/CI)
@@ -67,4 +67,4 @@ cp "$TMP/ffuf" "$TMP/httpx" "$TOOLS_DIR/"
 
 echo "[download-tools] Pronto. Binários em $TOOLS_DIR (${OS}/${ARCH}):"
 ls -lh "$TOOLS_DIR" | grep -E "ffuf|httpx"
-echo "[download-tools] Lembre de commitar os binários (o build da imagem só faz COPY)."
+echo "[download-tools] Não commitar estes binários — eles são ignorados pelo git."
