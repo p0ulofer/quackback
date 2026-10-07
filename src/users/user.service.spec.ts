@@ -102,32 +102,64 @@ describe('UsersService', () => {
 
   // --- TESTES DO MÉTODO UPDATE ---
   describe('update', () => {
-    it('deve atualizar o usuário com sucesso quando o email não foi alterado', async () => {
-      const usuarioExistente = { id: '1', name: 'Antigo', email: 'teste@teste.com' };
-      const dtoUpdate = { name: 'Novo Nome' };
+    it('deve atualizar o usuário com sucesso quando a senha estiver correta', async () => {
+      const usuarioExistente = {
+        id: '1',
+        name: 'Antigo',
+        email: 'teste@teste.com',
+        passwordHash: 'hash_valido',
+      };
+      const dtoUpdate = { name: 'Novo Nome', password: 'senha-certa' };
 
       // Mock para o findById (que chama findOne)
       mockUserRepository.findOne.mockResolvedValueOnce(usuarioExistente);
-      
-      const usuarioAtualizado = { ...usuarioExistente, ...dtoUpdate };
+      // Senha atual confere
+      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+
+      const usuarioAtualizado = { ...usuarioExistente, name: dtoUpdate.name };
       mockUserRepository.save.mockResolvedValue(usuarioAtualizado);
 
       const result = await service.update('1', dtoUpdate);
 
       expect(result.name).toEqual('Novo Nome');
       expect(mockUserRepository.save).toHaveBeenCalled();
+      // A senha enviada nunca deve ser persistida no usuário
+      expect((mockUserRepository.save.mock.calls[0][0] as any).password).toBeUndefined();
     });
 
     it('deve lançar ConflictException ao tentar atualizar para um email que já existe', async () => {
-      const usuarioExistente = { id: '1', name: 'Antigo', email: 'velho@teste.com' };
-      const dtoUpdate = { email: 'outro@teste.com' };
+      const usuarioExistente = {
+        id: '1',
+        name: 'Antigo',
+        email: 'velho@teste.com',
+        passwordHash: 'hash_valido',
+      };
+      const dtoUpdate = { email: 'outro@teste.com', password: 'senha-certa' };
 
       // 1º findOne: busca o usuário pelo ID dentro do findById
       mockUserRepository.findOne.mockResolvedValueOnce(usuarioExistente);
       // 2º findOne: verifica se o novo email já está cadastrado em outro usuário
       mockUserRepository.findOne.mockResolvedValueOnce({ id: '2', email: 'outro@teste.com' });
+      // Senha atual confere
+      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
 
       await expect(service.update('1', dtoUpdate)).rejects.toThrow(ConflictException);
+    });
+
+    it('deve lançar UnauthorizedException quando a senha estiver incorreta', async () => {
+      const usuarioExistente = {
+        id: '1',
+        name: 'Antigo',
+        email: 'teste@teste.com',
+        passwordHash: 'hash_valido',
+      };
+      const dtoUpdate = { name: 'Novo Nome', password: 'senha-errada' };
+
+      mockUserRepository.findOne.mockResolvedValueOnce(usuarioExistente);
+      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+      await expect(service.update('1', dtoUpdate)).rejects.toThrow(UnauthorizedException);
+      expect(mockUserRepository.save).not.toHaveBeenCalled();
     });
   });
 

@@ -1,5 +1,5 @@
-import { IsString, IsEmail, MinLength, MaxLength, IsOptional } from 'class-validator';
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { IsString, IsEmail, MinLength, MaxLength, IsOptional, IsNotEmpty } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class UpdateUserDto {
   @ApiPropertyOptional({ example: 'João Silva' })
@@ -13,4 +13,9 @@ export class UpdateUserDto {
   @IsOptional()
   @IsEmail()
   email?: string;
+
+  @ApiProperty({ example: 'senhaAtual123', description: 'Senha atual do usuário' })
+  @IsString()
+  @IsNotEmpty({ message: 'A senha atual é obrigatória para atualizar o perfil.' })
+  password: string;
 }

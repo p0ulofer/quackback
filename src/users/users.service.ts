@@ -55,6 +55,15 @@ export class UsersService {
   async update(id: string, updateUserDto: UpdateUserDto): Promise<User> {
     const user = await this.findById(id);
 
+    const isPasswordValid = await bcrypt.compare(
+      updateUserDto.password,
+      user.passwordHash,
+    );
+
+    if (!isPasswordValid) {
+      throw new UnauthorizedException('Senha incorreta.');
+    }
+
     if (updateUserDto.email && updateUserDto.email !== user.email) {
       const existing = await this.userRepository.findOne({
         where: { email: updateUserDto.email },
@@ -64,7 +73,13 @@ export class UsersService {
       }
     }
 
-    Object.assign(user, updateUserDto);
+    if (updateUserDto.name !== undefined) {
+      user.name = updateUserDto.name;
+    }
+    if (updateUserDto.email !== undefined) {
+      user.email = updateUserDto.email;
+    }
+
     return this.userRepository.save(user);
   }
 

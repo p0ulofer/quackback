@@ -13,6 +13,7 @@ describe('UsersController', () => {
     update: jest.fn(),
     changePassword: jest.fn(),
     remove: jest.fn(),
+    removeWithPasswordCheck: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -61,7 +62,7 @@ describe('UsersController', () => {
 
   describe('updateProfile', () => {
     it('deve atualizar o perfil do usuário logado', async () => {
-      const dto = { name: 'Novo Nome' };
+      const dto = { name: 'Novo Nome', password: 'senha123' };
       const usuarioAtualizado = { id: 'user-id-123', name: 'Novo Nome' };
       mockUsersService.update.mockResolvedValue(usuarioAtualizado);
 
@@ -88,12 +89,13 @@ describe('UsersController', () => {
 
   describe('deleteAccount', () => {
     it('deve excluir a conta do usuário logado e retornar mensagem', async () => {
-      mockUsersService.remove.mockResolvedValue(undefined);
+      mockUsersService.removeWithPasswordCheck.mockResolvedValue(undefined);
 
       const req = { user: { id: 'user-id-123' } };
-      const result = await controller.deleteAccount(req);
+      const dto = { password: 'senha123' };
+      const result = await controller.deleteAccount(req, dto);
 
-      expect(service.remove).toHaveBeenCalledWith('user-id-123');
+      expect(service.removeWithPasswordCheck).toHaveBeenCalledWith('user-id-123', dto);
       expect(result).toEqual({ message: 'Conta excluída com sucesso' });
     });
   });
