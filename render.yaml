@@ -42,6 +42,12 @@ services:
         sync: false
       - key: SCAN_MODE
         sync: false
+      - key: VERIFICATION_TTL_DAYS
+        sync: false
+      - key: MAX_DOMAINS_PER_USER
+        sync: false
+      - key: DEMO_TARGETS
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL

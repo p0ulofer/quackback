@@ -1,6 +1,7 @@
 import { ScanProcessor } from './scan.processor';
 import { ScanStatus, ScanModule } from '../common/enums';
 import { ScanCancelledError } from '../common/cancellation/scan-cancellation.service';
+import { TargetUrlService } from '../common/security/target-url.service';
 
 /**
  * Testes do fluxo do processor frente a cancelamento:
@@ -27,9 +28,13 @@ describe('ScanProcessor', () => {
     throwIfCancelled: jest.Mock;
     isCancelled: jest.Mock;
   };
+  let domainAuthorization: { assertCanScan: jest.Mock };
+  let urlSafety: { validateTarget: jest.Mock; pinnedLookup: jest.Mock };
+  const targetUrls = new TargetUrlService();
 
   const jobData = {
     scanId: 'scan-1',
+    userId: 'user-1',
     targetUrl: 'https://example.com',
     modules: [ScanModule.API_SCANNER],
   };
@@ -43,6 +48,7 @@ describe('ScanProcessor', () => {
   beforeEach(() => {
     scansService = {
       getStatus: jest.fn(),
+      getScanUserId: jest.fn().mockResolvedValue('user-1'),
       transition: jest.fn(),
       finalizeCancelled: jest.fn().mockResolvedValue(true),
     };
@@ -58,6 +64,13 @@ describe('ScanProcessor', () => {
       throwIfCancelled: jest.fn(),
       isCancelled: jest.fn().mockReturnValue(false),
     };
+    domainAuthorization = {
+      assertCanScan: jest.fn().mockResolvedValue(undefined),
+    };
+    urlSafety = {
+      validateTarget: jest.fn().mockResolvedValue([]),
+      pinnedLookup: jest.fn(),
+    };
 
     processor = new ScanProcessor(
       scansService as any,
@@ -68,6 +81,9 @@ describe('ScanProcessor', () => {
       configAnalyzer as any,
       nucleiWorker as any,
       cancellation as any,
+      domainAuthorization as any,
+      targetUrls,
+      urlSafety as any,
     );
   });
 
@@ -188,6 +204,131 @@ describe('ScanProcessor', () => {
       expect.objectContaining({ errorMessage: 'boom' }),
     );
     expect(scansService.finalizeCancelled).not.toHaveBeenCalled();
+  });
+
+  it('domínio removido/expirado enquanto o job esperava na fila -> FAILED sem rodar scanner', async () => {
+    scansService.getStatus.mockResolvedValue(ScanStatus.PENDING);
+    domainAuthorization.assertCanScan.mockRejectedValue(
+      new Error('O host "example.com" não está autorizado.'),
+    );
+
+    await processor.process(makeJob() as any);
+
+    expect(domainAuthorization.assertCanScan).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ hostname: 'example.com' }),
+      'job',
+    );
+    expect(cancellation.register).not.toHaveBeenCalled();
+    expect(apiScanner.scan).not.toHaveBeenCalled();
+    expect(vulnsService.createBulk).not.toHaveBeenCalled();
+    const failedCall = scansService.transition.mock.calls.find(
+      (c) => c[2] === ScanStatus.FAILED,
+    );
+    expect(failedCall).toBeDefined();
+    expect(failedCall![1]).toEqual([
+      ScanStatus.PENDING,
+      ScanStatus.RUNNING,
+    ]);
+    expect(failedCall![3]).toEqual(
+      expect.objectContaining({
+        errorMessage: expect.stringContaining('não autorizado'),
+      }),
+    );
+  });
+
+  it('usa a URL canônica persistida tanto na autorização quanto nos scanners', async () => {
+    scansService.getStatus.mockResolvedValue(ScanStatus.PENDING);
+    scansService.transition.mockResolvedValue(true);
+    apiScanner.scan.mockResolvedValue({ vulnerabilities: [], routesTested: 0 });
+
+    await processor.process({
+      ...makeJob(),
+      data: {
+        ...jobData,
+        targetUrl: 'https://EXAMPLE.com./path?x=1#frag',
+      },
+    } as any);
+
+    expect(domainAuthorization.assertCanScan).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({
+        hostname: 'example.com',
+        href: 'https://example.com/path?x=1',
+      }),
+      'job',
+    );
+    expect(apiScanner.scan).toHaveBeenCalledWith(
+      'https://example.com/path?x=1',
+      'scan-1',
+      undefined,
+    );
+  });
+
+  it('passa aos scanners um lookup pinado nos IPs validados (sem novo DNS)', async () => {
+    scansService.getStatus.mockResolvedValue(ScanStatus.PENDING);
+    scansService.transition.mockResolvedValue(true);
+    apiScanner.scan.mockResolvedValue({ vulnerabilities: [], routesTested: 0 });
+    const pinned = jest.fn();
+    urlSafety.validateTarget.mockResolvedValue([
+      { address: '93.184.216.34', family: 4 },
+    ]);
+    urlSafety.pinnedLookup.mockReturnValue(pinned);
+
+    await processor.process(makeJob() as any);
+
+    expect(urlSafety.pinnedLookup).toHaveBeenCalledWith([
+      { address: '93.184.216.34', family: 4 },
+    ]);
+    expect(apiScanner.scan).toHaveBeenCalledWith(
+      'https://example.com/',
+      'scan-1',
+      pinned,
+    );
+  });
+
+  it('DNS que muda para IP interno no início do job -> FAILED sem scanner', async () => {
+    scansService.getStatus.mockResolvedValue(ScanStatus.PENDING);
+    scansService.transition.mockResolvedValue(true);
+    urlSafety.validateTarget.mockRejectedValue(
+      new Error('URL bloqueada: endereço interno/privado (proteção SSRF).'),
+    );
+
+    await processor.process(makeJob() as any);
+
+    expect(domainAuthorization.assertCanScan).not.toHaveBeenCalled();
+    expect(apiScanner.scan).not.toHaveBeenCalled();
+    expect(cancellation.register).not.toHaveBeenCalled();
+    const failedCall = scansService.transition.mock.calls.find(
+      (c) => c[2] === ScanStatus.FAILED,
+    );
+    expect(failedCall).toBeDefined();
+    expect(failedCall![3]).toEqual(
+      expect.objectContaining({
+        errorMessage: expect.stringContaining('Alvo inválido no início do job'),
+      }),
+    );
+  });
+
+  it('rescan/requeue revalida o domínio removido antes de rodar scanners', async () => {
+    scansService.getStatus.mockResolvedValue(ScanStatus.PENDING);
+    scansService.transition.mockResolvedValue(true);
+    domainAuthorization.assertCanScan.mockRejectedValue(
+      new Error('O host "example.com" não está autorizado.'),
+    );
+
+    await processor.process(makeJob() as any);
+
+    expect(domainAuthorization.assertCanScan).toHaveBeenCalledTimes(1);
+    expect(apiScanner.scan).not.toHaveBeenCalled();
+    expect(scansService.transition).toHaveBeenCalledWith(
+      'scan-1',
+      [ScanStatus.PENDING, ScanStatus.RUNNING],
+      ScanStatus.FAILED,
+      expect.objectContaining({
+        errorMessage: expect.stringContaining('não autorizado'),
+      }),
+    );
   });
 
   it('onJobFailed marca o scan FAILED quando o job estoura o limite de stalled', async () => {

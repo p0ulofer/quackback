@@ -1,5 +1,6 @@
 import { ScansService } from './scans.service';
 import { ScanStatus } from '../common/enums';
+import { TargetUrlService } from '../common/security/target-url.service';
 
 const INTERRUPTED_MESSAGE = 'Interrompido por reinício do servidor';
 
@@ -63,8 +64,10 @@ describe('ScansService.reconcileOrphanScans', () => {
       repository as any,
       queue as any,
       { validate: jest.fn() } as any,
+      new TargetUrlService(),
       cancellation as any,
       config as any,
+      { assertCanScan: jest.fn() } as any,
     );
   });
 
@@ -236,8 +239,10 @@ describe('ScansService reconciliação agendada', () => {
       repository as any,
       { getJobs: jest.fn().mockResolvedValue([]), add: jest.fn() } as any,
       {} as any,
+      new TargetUrlService(),
       { cancel: jest.fn(), isExecuting: jest.fn().mockReturnValue(false) } as any,
       { get: jest.fn() } as any, // padrão: a cada 5 min
+      { assertCanScan: jest.fn() } as any,
     );
   });
 

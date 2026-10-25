@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { lookup } from 'dns/promises';
+import type { NormalizedTargetUrl } from './target-url.service';
 
 export class UrlValidationError extends Error {
   constructor(message: string) {
@@ -8,6 +9,21 @@ export class UrlValidationError extends Error {
     this.name = 'UrlValidationError';
   }
 }
+
+export interface SafeAddress {
+  address: string;
+  family: number;
+}
+
+export type PinnedLookup = (
+  hostname: string,
+  options: { all?: boolean },
+  callback: (
+    err: Error | null,
+    address?: string | SafeAddress | SafeAddress[],
+    family?: number,
+  ) => void,
+) => void;
 
 @Injectable()
 export class UrlSafetyService {
@@ -53,40 +69,99 @@ export class UrlSafetyService {
       return;
     }
 
-    const addresses = await this.resolveHost(parsed.hostname);
-    const blocked = addresses.filter((address) =>
-      this.isBlockedAddress(address),
-    );
-
-    if (blocked.length > 0) {
-      this.logger.warn(
-        `SSRF blocked: ${targetUrl} resolve para endereço interno/privado (${blocked.join(', ')})`,
-      );
-      throw new UrlValidationError(
-        'URL bloqueada: o host resolve para um endereço interno/privado (proteção SSRF).',
-      );
-    }
+    await this.resolveSafeAddresses(parsed.hostname);
   }
 
-  private async resolveHost(hostname: string): Promise<string[]> {
+  /**
+   * Valida o hostname da URL JÁ normalizada por TargetUrlService. Não
+   * reparseia a string original: a autorização e os scanners compartilham
+   * exatamente o mesmo hostname canônico.
+   */
+  async validateTarget(target: NormalizedTargetUrl): Promise<SafeAddress[]> {
+    if (this.allowPrivateUrls) {
+      return [];
+    }
+    return this.resolveSafeAddresses(target.url.hostname);
+  }
+
+  /**
+   * `lookup` do http/https/axios que devolve APENAS os IPs já validados.
+   * Fecha a janela de DNS rebinding entre a validação e a conexão: o socket
+   * não faz uma nova resolução DNS.
+   */
+  pinnedLookup(addresses: SafeAddress[]): PinnedLookup {
+    const first = addresses[0];
+    return (_hostname, options, callback) => {
+      if (!first) {
+        callback(new Error('Host sem endereço validado.'));
+        return;
+      }
+      if (options?.all) {
+        callback(
+          null,
+          addresses.map((item) => ({
+            address: item.address,
+            family: item.family,
+          })),
+        );
+        return;
+      }
+      callback(null, first.address, first.family);
+    };
+  }
+
+  /**
+   * Resolve o host uma única vez e valida TODOS os endereços retornados.
+   * Quem for abrir uma conexão deve usar um destes IPs (via `lookup` do
+   * http/https), em vez de deixar o socket resolver o DNS de novo — isso
+   * fecha a janela de DNS rebinding entre a validação e a conexão.
+   */
+  async resolveSafeAddresses(hostname: string): Promise<SafeAddress[]> {
     const literal = this.normalizeIpLiteral(hostname);
     if (literal) {
-      return [literal];
+      if (!this.allowPrivateUrls && this.isBlockedAddress(literal)) {
+        throw new UrlValidationError(
+          'URL bloqueada: o host é um endereço interno/privado (proteção SSRF).',
+        );
+      }
+      return [{ address: literal, family: literal.includes(':') ? 6 : 4 }];
     }
 
+    let records: { address: string; family: number }[];
     try {
-      const records = await lookup(hostname, { all: true, verbatim: true });
-      if (records.length === 0) {
-        throw new Error('nenhum registro');
-      }
-      return records.map(
-        (record) => this.normalizeIpLiteral(record.address) ?? record.address,
-      );
+      records = await lookup(hostname, { all: true, verbatim: true });
     } catch {
       throw new UrlValidationError(
         'URL inválida: não foi possível resolver o host informado.',
       );
     }
+
+    if (records.length === 0) {
+      throw new UrlValidationError(
+        'URL inválida: não foi possível resolver o host informado.',
+      );
+    }
+
+    const normalized = records.map((record) => ({
+      record,
+      checked: this.normalizeIpLiteral(record.address) ?? record.address,
+    }));
+
+    if (!this.allowPrivateUrls) {
+      const blocked = normalized.filter(({ checked }) =>
+        this.isBlockedAddress(checked),
+      );
+      if (blocked.length > 0) {
+        this.logger.warn(
+          `SSRF blocked: ${hostname} resolve para endereço interno/privado (${blocked.map((b) => b.checked).join(', ')})`,
+        );
+        throw new UrlValidationError(
+          'URL bloqueada: o host resolve para um endereço interno/privado (proteção SSRF).',
+        );
+      }
+    }
+
+    return records;
   }
 
   private normalizeIpLiteral(host: string): string | null {

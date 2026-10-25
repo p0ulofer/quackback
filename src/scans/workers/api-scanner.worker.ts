@@ -13,6 +13,7 @@ import {
 import { ReportGeneratorService } from '../../ai/report-generator.service';
 import { RawEvidenceItem } from '../../ai/gemini.service';
 import { TOOL_DEFAULTS } from '../../common/tools/tools.config';
+import type { PinnedLookup } from '../../common/security/url-safety.service';
 
 interface ScanResult {
   vulnerabilities: VulnerabilityFinding[];
@@ -126,10 +127,19 @@ export class ApiScannerWorker {
     });
   }
 
-  async scan(targetUrl: string, scanId?: string): Promise<ScanResult> {
+  async scan(
+    targetUrl: string,
+    scanId?: string,
+    lookup?: PinnedLookup,
+  ): Promise<ScanResult> {
     this.logger.log(`Scanning API: ${targetUrl}`);
     const vulnerabilities: VulnerabilityFinding[] = [];
     let routesTested = 0;
+
+    // DNS pinado: as requisições axios usam somente os IPs já validados.
+    // BullMQ usa concorrência 1 por worker, então o default é seguro.
+    const previousLookup = this.httpClient.defaults.lookup;
+    if (lookup) this.httpClient.defaults.lookup = lookup as any;
 
     try {
       const baseUrl = this.normalizeUrl(targetUrl);
@@ -180,6 +190,8 @@ export class ApiScannerWorker {
     } catch (error) {
       if (error instanceof ScanCancelledError) throw error;
       this.logger.error(`API scan error: ${(error as Error).message}`);
+    } finally {
+      if (lookup) this.httpClient.defaults.lookup = previousLookup;
     }
 
     return { vulnerabilities, routesTested };
@@ -819,6 +831,8 @@ export class ApiScannerWorker {
       `${baseUrl}/FUZZ`,
       '-w',
       wordlist,
+      // ffuf NÃO segue redirects por padrão. Nunca habilite `-r`
+      // (follow redirects): o fuzzing deve permanecer no host do alvo.
       // Só 2xx/3xx contam como "rota encontrada". 401/403/405/500 NÃO:
       // CDNs/proxies (Vercel, Cloudflare, WAFs) respondem 403 para QUALQUER
       // rota desconhecida — reportar isso geraria falsos positivos em massa.

@@ -14,6 +14,7 @@ import { ApplicationsService } from './applications.service';
 import { CreateApplicationDto } from './dto/create-application.dto';
 import { UpdateApplicationDto } from './dto/update-application.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { getClientIp } from '../common/http/client-ip';
 
 @ApiTags('applications')
 @ApiBearerAuth()
@@ -47,7 +48,12 @@ export class ApplicationsController {
     @Request() req: any,
     @Body() updateApplicationDto: UpdateApplicationDto,
   ) {
-    return this.applicationsService.update(id, req.user.id, updateApplicationDto);
+    return this.applicationsService.update(
+      id,
+      req.user.id,
+      updateApplicationDto,
+      getClientIp(req),
+    );
   }
 
   @Delete(':id')

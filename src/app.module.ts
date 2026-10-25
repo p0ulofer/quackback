@@ -12,6 +12,8 @@ import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { ApplicationsModule } from './applications/applications.module';
 import { RemediationPlansModule } from './remediation-plans/remediation-plans.module';
+import { DomainsModule } from './domains/domains.module';
+import { ScheduleModule } from '@nestjs/schedule';
 import { Scan } from './scans/scan.entity';
 import { Vulnerability } from './vulnerabilities/vulnerability.entity';
 import { Dependency } from './dependencies/dependency.entity';
@@ -19,6 +21,7 @@ import { User } from './users/user.entity';
 import { Application } from './applications/application.entity';
 import { RemediationPlan } from './remediation-plans/remediation-plan.entity';
 import { RemediationPlanVulnerability } from './remediation-plans/remediation-plan-vulnerability.entity';
+import { DomainVerification } from './domains/domain-verification.entity';
 import { ScanProcessor } from './scans/scan.processor';
 import { ApiScannerWorker } from './scans/workers/api-scanner.worker';
 import { DependencyAnalyzerWorker } from './scans/workers/dependency-analyzer.worker';
@@ -28,6 +31,7 @@ import { NucleiWorker } from './scans/workers/nuclei.worker';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    ScheduleModule.forRoot(),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
@@ -46,6 +50,7 @@ import { NucleiWorker } from './scans/workers/nuclei.worker';
             Application,
             RemediationPlan,
             RemediationPlanVulnerability,
+            DomainVerification,
           ],
           synchronize: !isProduction,
           migrationsRun: false,
@@ -88,6 +93,7 @@ import { NucleiWorker } from './scans/workers/nuclei.worker';
     UsersModule,
     ApplicationsModule,
     RemediationPlansModule,
+    DomainsModule,
   ],
   providers: [
     ScanProcessor,

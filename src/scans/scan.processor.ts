@@ -17,9 +17,20 @@ import { ApiScannerWorker } from './workers/api-scanner.worker';
 import { DependencyAnalyzerWorker } from './workers/dependency-analyzer.worker';
 import { ConfigAnalyzerWorker } from './workers/config-analyzer.worker';
 import { NucleiWorker } from './workers/nuclei.worker';
+import { DomainAuthorizationService } from '../domains/domain-authorization.service';
+import {
+  TargetUrlService,
+  type NormalizedTargetUrl,
+} from '../common/security/target-url.service';
+import {
+  UrlSafetyService,
+  type PinnedLookup,
+  type SafeAddress,
+} from '../common/security/url-safety.service';
 
 interface ScanJobData {
   scanId: string;
+  userId?: string | null;
   targetUrl: string;
   modules: ScanModule[];
 }
@@ -37,12 +48,15 @@ export class ScanProcessor extends WorkerHost {
     private readonly configAnalyzer: ConfigAnalyzerWorker,
     private readonly nucleiWorker: NucleiWorker,
     private readonly cancellation: ScanCancellationService,
+    private readonly domainAuthorization: DomainAuthorizationService,
+    private readonly targetUrlService: TargetUrlService,
+    private readonly urlSafetyService: UrlSafetyService,
   ) {
     super();
   }
 
   async process(job: Job<ScanJobData>): Promise<void> {
-    const { scanId, targetUrl, modules } = job.data;
+    const { scanId, modules } = job.data;
 
     // Job pego para um scan que já está em estado final (cancelado,
     // concluído, falho): termina imediatamente, sem reprocessar.
@@ -64,7 +78,55 @@ export class ScanProcessor extends WorkerHost {
       return;
     }
 
+    // Reconstrói a URL canônica uma única vez a partir do payload (que já
+    // contém a forma persistida por ScansService) e usa ESTE objeto tanto na
+    // autorização quanto nos scanners. A string original do usuário não é
+    // reparseada aqui.
+    let target: NormalizedTargetUrl;
+    let addresses: SafeAddress[] = [];
+    let pinnedLookup: PinnedLookup | undefined;
+    try {
+      target = this.targetUrlService.normalize(job.data.targetUrl);
+      // Revalida o DNS no início do job: o host pode ter mudado de IP (DNS
+      // rebinding) entre a criação e a conexão. Falha => nenhum scanner roda.
+      addresses = await this.urlSafetyService.validateTarget(target);
+      // HTTP(S) feito pelo Node usa somente estes IPs, sem nova resolução.
+      pinnedLookup = addresses.length
+        ? this.urlSafetyService.pinnedLookup(addresses)
+        : undefined;
+    } catch (error) {
+      await this.denyJob(
+        scanId,
+        job.data.userId ?? null,
+        'scan.job_invalid_target',
+        `Alvo inválido no início do job: ${(error as Error).message}`,
+        error,
+      );
+      return;
+    }
+
+    const targetUrl = target.href;
     this.logger.log(`Starting scan ${scanId} for ${targetUrl}`);
+
+    // Revalidação OBRIGATÓRIA no início do job: o domínio pode ter sido
+    // removido ou expirado enquanto o job esperava na fila. Nenhum scanner
+    // roda se a autorização falhar.
+    const userId = job.data.userId ?? (await this.scansService.getScanUserId(scanId));
+    try {
+      if (!userId) {
+        throw new Error('Dono do scan não encontrado.');
+      }
+      await this.domainAuthorization.assertCanScan(userId, target, 'job');
+    } catch (error) {
+      await this.denyJob(
+        scanId,
+        userId ?? null,
+        'scan.job_denied',
+        `Domínio não autorizado para o scan: ${(error as Error).message}`,
+        error,
+      );
+      return;
+    }
 
     // AbortController do scan: cancel() aborta e mata os filhos.
     this.cancellation.register(scanId);
@@ -99,23 +161,42 @@ export class ScanProcessor extends WorkerHost {
         // Checagem entre etapas: cancelamento interrompe o fluxo aqui.
         this.cancellation.throwIfCancelled(scanId);
 
+        // Revalida o DNS antes de CADA etapa. Se o host mudou para um IP
+        // interno depois do início do job, nenhum scanner desta etapa roda.
+        addresses = await this.urlSafetyService.validateTarget(target);
+        pinnedLookup = addresses.length
+          ? this.urlSafetyService.pinnedLookup(addresses)
+          : undefined;
+
         void job.updateProgress({ module, status: 'running' });
 
         switch (module) {
           case ScanModule.API_SCANNER: {
-            const results = await this.apiScanner.scan(targetUrl, scanId);
+            const results = await this.apiScanner.scan(
+              targetUrl,
+              scanId,
+              pinnedLookup,
+            );
             allVulnerabilities.push(...results.vulnerabilities);
             routesTested += results.routesTested;
             break;
           }
           case ScanModule.DEPENDENCY_ANALYZER: {
-            const results = await this.depAnalyzer.analyze(targetUrl, scanId);
+            const results = await this.depAnalyzer.analyze(
+              targetUrl,
+              scanId,
+              pinnedLookup,
+            );
             allVulnerabilities.push(...results.vulnerabilities);
             allDependencies.push(...results.dependencies);
             break;
           }
           case ScanModule.CONFIG_ANALYZER: {
-            const results = await this.configAnalyzer.analyze(targetUrl, scanId);
+            const results = await this.configAnalyzer.analyze(
+              targetUrl,
+              scanId,
+              pinnedLookup,
+            );
             allVulnerabilities.push(...results.vulnerabilities);
             break;
           }
@@ -195,6 +276,38 @@ export class ScanProcessor extends WorkerHost {
     } finally {
       // Sempre: mata sobras de processos, limpa timers e arquivos temporários.
       this.cancellation.unregister(scanId);
+    }
+  }
+
+  /** Falha o scan ANTES de qualquer scanner rodar (alvo/autorização). */
+  private async denyJob(
+    scanId: string,
+    userId: string | null,
+    event: string,
+    reason: string,
+    error: unknown,
+  ): Promise<void> {
+    this.logger.warn(
+      JSON.stringify({
+        event,
+        scanId,
+        userId,
+        requesterIp: 'job',
+        error: (error as Error).message,
+      }),
+    );
+
+    const failed = await this.scansService.transition(
+      scanId,
+      [ScanStatus.PENDING, ScanStatus.RUNNING],
+      ScanStatus.FAILED,
+      {
+        completedAt: new Date(),
+        errorMessage: reason,
+      },
+    );
+    if (!failed) {
+      await this.resolveRace(scanId, 'falha antes da execução');
     }
   }
 

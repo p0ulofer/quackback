@@ -9,6 +9,9 @@ import { Application } from './application.entity';
 import { Scan } from '../scans/scan.entity';
 import { CreateApplicationDto } from './dto/create-application.dto';
 import { UpdateApplicationDto } from './dto/update-application.dto';
+import { DomainAuthorizationService } from '../domains/domain-authorization.service';
+import { TargetUrlService } from '../common/security/target-url.service';
+import { UrlSafetyService } from '../common/security/url-safety.service';
 
 @Injectable()
 export class ApplicationsService {
@@ -17,6 +20,9 @@ export class ApplicationsService {
     private readonly applicationRepository: Repository<Application>,
     @InjectRepository(Scan)
     private readonly scanRepository: Repository<Scan>,
+    private readonly domainAuthorization: DomainAuthorizationService,
+    private readonly targetUrlService: TargetUrlService,
+    private readonly urlSafetyService: UrlSafetyService,
   ) {}
 
   async create(
@@ -57,8 +63,19 @@ export class ApplicationsService {
     id: string,
     userId: string,
     updateApplicationDto: UpdateApplicationDto,
+    requesterIp?: string,
   ): Promise<Application> {
     const application = await this.findOne(id, userId);
+
+    // Alterar a URL de uma aplicação pode direcionar scans futuros: exige
+    // propriedade comprovada do novo host (ou DEMO_TARGETS), igual ao POST /scans.
+    if (updateApplicationDto.url && updateApplicationDto.url !== application.url) {
+      const target = this.targetUrlService.normalize(updateApplicationDto.url);
+      await this.urlSafetyService.validateTarget(target);
+      await this.domainAuthorization.assertCanScan(userId, target, requesterIp);
+      updateApplicationDto.url = target.href;
+    }
+
     Object.assign(application, updateApplicationDto);
     return this.applicationRepository.save(application);
   }

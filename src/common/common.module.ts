@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { UrlSafetyService } from './security/url-safety.service';
+import { TargetUrlService } from './security/target-url.service';
 import { EvidenceSanitizerService } from './security/evidence-sanitizer.service';
 import { Soft404Service } from './security/soft-404.service';
 import { ThrottleGuard } from './guards/throttle.guard';
@@ -10,6 +11,7 @@ import { ScanCancellationService } from './cancellation/scan-cancellation.servic
 @Module({
   providers: [
     UrlSafetyService,
+    TargetUrlService,
     EvidenceSanitizerService,
     Soft404Service,
     ThrottleGuard,
@@ -18,6 +20,7 @@ import { ScanCancellationService } from './cancellation/scan-cancellation.servic
   ],
   exports: [
     UrlSafetyService,
+    TargetUrlService,
     EvidenceSanitizerService,
     Soft404Service,
     ThrottleGuard,

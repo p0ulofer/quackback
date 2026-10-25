@@ -16,7 +16,12 @@ import { Scan } from './scan.entity';
 import { CreateScanDto } from './dto/create-scan.dto';
 import { ScanStatus, ScanModule } from '../common/enums';
 import { UrlSafetyService } from '../common/security/url-safety.service';
+import {
+  TargetUrlService,
+  type NormalizedTargetUrl,
+} from '../common/security/target-url.service';
 import { ScanCancellationService } from '../common/cancellation/scan-cancellation.service';
+import { DomainAuthorizationService } from '../domains/domain-authorization.service';
 
 /** Motivo de falha quando a execução de um scan RUNNING é perdida. */
 const INTERRUPTED_MESSAGE = 'Interrompido por reinício do servidor';
@@ -34,8 +39,10 @@ export class ScansService implements OnModuleInit {
     @InjectQueue('scan')
     private readonly scanQueue: Queue,
     private readonly urlSafetyService: UrlSafetyService,
+    private readonly targetUrlService: TargetUrlService,
     private readonly cancellation: ScanCancellationService,
     private readonly config: ConfigService,
+    private readonly domainAuthorization: DomainAuthorizationService,
   ) {}
 
   /** Intervalo da reconciliação periódica de scans órfãos (padrão: 5 min). */
@@ -73,15 +80,32 @@ export class ScansService implements OnModuleInit {
     if (this.reconcileTimer) clearInterval(this.reconcileTimer);
   }
 
-  async create(userId: string, createScanDto: CreateScanDto): Promise<Scan> {
+  async create(
+    userId: string,
+    createScanDto: CreateScanDto,
+    requesterIp?: string,
+  ): Promise<Scan> {
+    let target: NormalizedTargetUrl;
     try {
-      await this.urlSafetyService.validate(createScanDto.targetUrl);
+      // Normaliza UMA vez. A mesma URL canônica é autorizada, persistida e
+      // enviada aos scanners; a string original nunca é reparseada depois.
+      target = this.targetUrlService.normalize(createScanDto.targetUrl);
+      await this.urlSafetyService.validateTarget(target);
     } catch (error) {
       throw new BadRequestException((error as Error).message);
     }
 
+    // Propriedade comprovada (ou DEMO_TARGETS). A proteção SSRF acima continua
+    // obrigatória e independente desta autorização. ForbiddenException (403)
+    // propaga sem ser convertida em 400.
+    await this.domainAuthorization.assertCanScan(
+      userId,
+      target,
+      requesterIp,
+    );
+
     const scan = new Scan();
-    scan.targetUrl = createScanDto.targetUrl;
+    scan.targetUrl = target.href;
     scan.userId = userId;
     scan.applicationId = createScanDto.applicationId ?? null as any;
     scan.modules = createScanDto.modules || [
@@ -101,9 +125,15 @@ export class ScansService implements OnModuleInit {
   }
 
   /** Payload do job BullMQ de um scan (usado em create e reenfileiramento). */
-  private scanJobData(scan: Scan): { scanId: string; targetUrl: string; modules: ScanModule[] } {
+  private scanJobData(scan: Scan): {
+    scanId: string;
+    userId: string | null;
+    targetUrl: string;
+    modules: ScanModule[];
+  } {
     return {
       scanId: scan.id,
+      userId: scan.userId ?? null,
       targetUrl: scan.targetUrl,
       modules: scan.modules,
     };
@@ -167,6 +197,15 @@ export class ScansService implements OnModuleInit {
   async getStatus(id: string): Promise<ScanStatus | null> {
     const scan = await this.scanRepository.findOne({ where: { id } });
     return scan?.status ?? null;
+  }
+
+  /** Dono do scan, usado pelo processor para revalidar a autorização. */
+  async getScanUserId(id: string): Promise<string | null> {
+    const scan = await this.scanRepository.findOne({
+      where: { id },
+      select: { id: true, userId: true },
+    });
+    return scan?.userId ?? null;
   }
 
   /**

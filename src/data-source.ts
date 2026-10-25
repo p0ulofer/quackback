@@ -10,6 +10,7 @@ import { User } from './users/user.entity';
 import { Application } from './applications/application.entity';
 import { RemediationPlan } from './remediation-plans/remediation-plan.entity';
 import { RemediationPlanVulnerability } from './remediation-plans/remediation-plan-vulnerability.entity';
+import { DomainVerification } from './domains/domain-verification.entity';
 
 const isCompiled = __filename.endsWith('.js');
 
@@ -28,6 +29,7 @@ export default new DataSource({
     Application,
     RemediationPlan,
     RemediationPlanVulnerability,
+    DomainVerification,
   ],
   migrations: [join(__dirname, 'migrations', isCompiled ? '*.js' : '*.ts')],
   migrationsTableName: 'quacksec_migrations',

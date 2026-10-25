@@ -146,5 +146,17 @@ sh scripts/download-tools.sh
 
 ---
 
+## ⚠️ Limitações conhecidas da verificação de domínio
+
+1. **DNS prova o controle do domínio, não do IP:** A verificação por DNS comprova apenas o controle sobre o hostname ou zona DNS, e não a titularidade da infraestrutura/IP de destino. Quem controla o DNS pode apontá-lo para um IP público de terceiros. As mitigações atuais são: limite de domínios por usuário (`MAX_DOMAINS_PER_USER`), rate limiting de tentativas de verificação, logs de auditoria estruturados e expiração periódica com reverificação automática (`VERIFICATION_TTL_DAYS`). Além disso, o tráfego HTTP/TLS feito diretamente pelo Node reutiliza o IP validado (`pinnedLookup`), prevenindo DNS rebinding interno.
+2. **Binários externos resolvem DNS por conta própria:** Ferramentas externas como `ffuf` (e `httpx`, quando reativado) realizam resolução DNS independente do runtime do Node.js, de modo que o `pinnedLookup` protege estritamente as requisições feitas pelo backend em Node. A mitigação aplicada é revalidar o DNS imediatamente antes do acionamento de cada módulo do scan e restringir redirecionamentos (`ffuf` sem `-r`; `httpx` configurado com `-fhr` para seguir redirects apenas no mesmo host).
+3. **Rate limit em memória:** O rate limit de tentativas de verificação de domínio (`DomainVerifyThrottleGuard`) opera em memória e por instância da aplicação. Em cenários de múltiplas instâncias sem afinidade ou sem store distribuído, cada réplica possui seu próprio contador.
+4. **Instruções de uso (DNS TXT vs. Arquivo):**
+   - **DNS TXT:** Criação de registro TXT no host `_quacksec-challenge.<host>` com o token gerado. A verificação do ápice registrável (ex.: `exemplo.com`) cobre automaticamente subdomínios (ex.: `api.exemplo.com`).
+   - **Arquivo (.well-known):** Disponibilização do token em `http(s)://<host>/.well-known/quacksec-verification.txt`.
+   - **Sufixos públicos / plataformas compartilhadas:** Em domínios sob sufixos públicos ou privados de terceiros (como `vercel.app`, `onrender.com`, `github.io`), a verificação do apex não é permitida para proteger outros locatários; nesses domínios, **apenas a verificação por arquivo no subdomínio específico** é aceita.
+
+---
+
 ## 📄 Licença
 Este repositório faz parte da suíte **QuackSec**. Uso interno e comercial sujeito aos termos de licença da plataforma.

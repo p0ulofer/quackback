@@ -1,6 +1,7 @@
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ScansService } from './scans.service';
 import { ScanStatus } from '../common/enums';
+import { TargetUrlService } from '../common/security/target-url.service';
 
 /**
  * Testes do cancelamento de scan (Parte B): estados, idempotência,
@@ -53,8 +54,10 @@ describe('ScansService.cancel', () => {
       repository as any,
       queue as any,
       { validate: jest.fn() } as any,
+      new TargetUrlService(),
       cancellation as any,
       { get: jest.fn() } as any,
+      { assertCanScan: jest.fn() } as any,
     );
   });
 
@@ -274,8 +277,10 @@ describe('ScansService.transições atômicas', () => {
       repository as any,
       { getJobs: jest.fn(), add: jest.fn() } as any,
       {} as any,
+      new TargetUrlService(),
       { cancel: jest.fn() } as any,
       { get: jest.fn() } as any,
+      { assertCanScan: jest.fn() } as any,
     );
   });
 

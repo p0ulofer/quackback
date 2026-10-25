@@ -14,6 +14,7 @@ import {
 import { ReportGeneratorService } from '../../ai/report-generator.service';
 import { RawEvidenceItem } from '../../ai/gemini.service';
 import { TOOL_DEFAULTS } from '../../common/tools/tools.config';
+import type { PinnedLookup } from '../../common/security/url-safety.service';
 
 interface TestsslResult {
   scanResult?: {
@@ -89,9 +90,13 @@ export class ConfigAnalyzerWorker {
   async analyze(
     targetUrl: string,
     scanId?: string,
+    lookup?: PinnedLookup,
   ): Promise<{ vulnerabilities: VulnerabilityFinding[] }> {
     this.logger.log(`Analyzing configuration: ${targetUrl}`);
     const vulnerabilities: VulnerabilityFinding[] = [];
+
+    const previousLookup = this.httpClient.defaults.lookup;
+    if (lookup) this.httpClient.defaults.lookup = lookup as any;
 
     try {
       const baseUrl = this.normalizeUrl(targetUrl);
@@ -107,7 +112,7 @@ export class ConfigAnalyzerWorker {
       vulnerabilities.push(...envResults);
       this.cancellation.throwIfCancelled(scanId);
 
-      const tlsResults = await this.checkTlsConfig(targetUrl);
+      const tlsResults = await this.checkTlsConfig(targetUrl, lookup);
       vulnerabilities.push(...tlsResults);
       this.cancellation.throwIfCancelled(scanId);
 
@@ -131,12 +136,14 @@ export class ConfigAnalyzerWorker {
       vulnerabilities.push(...logResults);
       this.cancellation.throwIfCancelled(scanId);
 
-      const portResults = await this.checkExposedPorts(targetUrl);
+      const portResults = await this.checkExposedPorts(targetUrl, lookup);
       vulnerabilities.push(...portResults);
       this.cancellation.throwIfCancelled(scanId);
     } catch (error) {
       if (error instanceof ScanCancelledError) throw error;
       this.logger.error(`Config analysis error: ${(error as Error).message}`);
+    } finally {
+      if (lookup) this.httpClient.defaults.lookup = previousLookup;
     }
 
     return { vulnerabilities };
@@ -260,6 +267,7 @@ export class ConfigAnalyzerWorker {
 
   private async checkTlsConfig(
     targetUrl: string,
+    lookup?: PinnedLookup,
   ): Promise<VulnerabilityFinding[]> {
     const vulns: VulnerabilityFinding[] = [];
 
@@ -293,6 +301,7 @@ export class ConfigAnalyzerWorker {
             port,
             servername: parsedUrl.hostname,
             rejectUnauthorized: false,
+            ...(lookup ? { lookup: lookup as any } : {}),
           },
           () => {
             const cert = socket.getPeerCertificate();
@@ -664,6 +673,7 @@ export class ConfigAnalyzerWorker {
 
   private async checkExposedPorts(
     targetUrl: string,
+    lookup?: PinnedLookup,
   ): Promise<VulnerabilityFinding[]> {
     const vulns: VulnerabilityFinding[] = [];
 
@@ -685,7 +695,7 @@ export class ConfigAnalyzerWorker {
           continue;
         }
 
-        const isOpen = await this.checkPort(host, port);
+        const isOpen = await this.checkPort(host, port, lookup);
         if (isOpen) {
           openPorts.push(port);
         }
@@ -732,7 +742,11 @@ export class ConfigAnalyzerWorker {
     return vulns;
   }
 
-  private checkPort(host: string, port: number): Promise<boolean> {
+  private checkPort(
+    host: string,
+    port: number,
+    lookup?: PinnedLookup,
+  ): Promise<boolean> {
     return new Promise((resolve) => {
       const socket = new net.Socket();
       const timeout = setTimeout(() => {
@@ -740,7 +754,7 @@ export class ConfigAnalyzerWorker {
         resolve(false);
       }, 1500);
 
-      socket.connect(port, host, () => {
+      socket.connect({ port, host, lookup: lookup as any }, () => {
         clearTimeout(timeout);
         socket.destroy();
         resolve(true);

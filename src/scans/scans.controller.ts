@@ -15,6 +15,7 @@ import { CreateScanDto } from './dto/create-scan.dto';
 import { Scan } from './scan.entity';
 import { ThrottleGuard } from '../common/guards/throttle.guard';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { getClientIp } from '../common/http/client-ip';
 
 @ApiTags('scans')
 @ApiBearerAuth()
@@ -28,8 +29,17 @@ export class ScansController {
   @UseGuards(ThrottleGuard)
   @ApiOperation({ summary: 'Create a new scan' })
   @ApiResponse({ status: 201, description: 'Scan created successfully' })
+  @ApiResponse({
+    status: 403,
+    description:
+      'Host sem domínio verificado do usuário (ou fora de DEMO_TARGETS)',
+  })
   async create(@Request() req: any, @Body() createScanDto: CreateScanDto): Promise<Scan> {
-    return this.scansService.create(req.user.id, createScanDto);
+    return this.scansService.create(
+      req.user.id,
+      createScanDto,
+      getClientIp(req),
+    );
   }
 
   @Get()

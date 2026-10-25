@@ -13,6 +13,7 @@ import {
   ScanCancelledError,
 } from '../../common/cancellation/scan-cancellation.service';
 import { TOOL_DEFAULTS } from '../../common/tools/tools.config';
+import type { PinnedLookup } from '../../common/security/url-safety.service';
 import {
   LIBRARY_FINGERPRINTS,
   MANIFEST_PATHS,
@@ -53,7 +54,11 @@ export class DependencyAnalyzerWorker {
     });
   }
 
-  async analyze(targetUrl: string, scanId?: string): Promise<AnalysisResult> {
+  async analyze(
+    targetUrl: string,
+    scanId?: string,
+    lookup?: PinnedLookup,
+  ): Promise<AnalysisResult> {
     // TOOL_HTTPX_ENABLED=false: pula o módulo inteiro de análise de
     // dependências com log claro (mesmo padrão do TOOL_NUCLEI_ENABLED).
     // O scan completa normalmente e /dependencies/scan/:scanId devolve [].
@@ -87,6 +92,9 @@ export class DependencyAnalyzerWorker {
     const vulnerabilities: VulnerabilityFinding[] = [];
     const dependencies: DependencyFinding[] = [];
 
+    const previousLookup = this.httpClient.defaults.lookup;
+    if (lookup) this.httpClient.defaults.lookup = lookup as any;
+
     try {
       const baseUrl = this.normalizeUrl(targetUrl);
 
@@ -118,6 +126,8 @@ export class DependencyAnalyzerWorker {
       this.logger.error(
         `Dependency analysis error: ${(error as Error).message}`,
       );
+    } finally {
+      if (lookup) this.httpClient.defaults.lookup = previousLookup;
     }
 
     return { vulnerabilities, dependencies };
@@ -591,7 +601,10 @@ export class DependencyAnalyzerWorker {
           '10',
           '-threads',
           String(threads),
-          '-follow-redirects',
+          // Segue redirects SOMENTE no mesmo host (flag confirmada em
+          // `httpx -h`: -fhr, -follow-host-redirects). `-fr` (follow-redirects)
+          // seguiria para outros hosts e não deve ser usado.
+          '-fhr',
           // Redirecionamentos limitados (default do httpx: 10).
           '-maxr',
           '3',
