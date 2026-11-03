@@ -9,12 +9,18 @@ import {
   UseGuards,
   Request,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { ScansService } from './scans.service';
 import { CreateScanDto } from './dto/create-scan.dto';
 import { Scan } from './scan.entity';
 import { ThrottleGuard } from '../common/guards/throttle.guard';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { EmailVerifiedGuard } from '../email-verification/email-verified.guard';
 import { getClientIp } from '../common/http/client-ip';
 
 @ApiTags('scans')
@@ -26,7 +32,7 @@ export class ScansController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  @UseGuards(ThrottleGuard)
+  @UseGuards(ThrottleGuard, EmailVerifiedGuard)
   @ApiOperation({ summary: 'Create a new scan' })
   @ApiResponse({ status: 201, description: 'Scan created successfully' })
   @ApiResponse({
@@ -34,7 +40,10 @@ export class ScansController {
     description:
       'Host sem domínio verificado do usuário (ou fora de DEMO_TARGETS)',
   })
-  async create(@Request() req: any, @Body() createScanDto: CreateScanDto): Promise<Scan> {
+  async create(
+    @Request() req: any,
+    @Body() createScanDto: CreateScanDto,
+  ): Promise<Scan> {
     return this.scansService.create(
       req.user.id,
       createScanDto,

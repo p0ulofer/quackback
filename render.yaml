@@ -108,3 +108,24 @@ services:
         sync: false
       - key: FFUF_RATE
         sync: false
+      # ── Verificação de e-mail (Brevo via HTTPS porta 443) ──────────────
+      # O Render free bloqueia saída SMTP; o envio usa api.brevo.com.
+      # Obrigatórias e validadas na inicialização.
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM_ADDRESS
+        sync: false
+      - key: EMAIL_FROM_NAME
+        sync: false
+      - key: EMAIL_HTTP_TIMEOUT_MS
+        value: "10000"
+      - key: EMAIL_VERIFICATION_HASH_SECRET
+        sync: false
+      - key: EMAIL_VERIFICATION_CODE_TTL_MINUTES
+        value: "10"
+      - key: EMAIL_VERIFICATION_TTL_HOURS
+        value: "24"
+      - key: APP_URL
+        sync: false
+      - key: EMAIL_VERIFICATION_MX_CHECK
+        value: "true"

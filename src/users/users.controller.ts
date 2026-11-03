@@ -8,6 +8,7 @@ import {
   Request,
   ClassSerializerInterceptor,
   UseInterceptors,
+  Headers,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { UsersService } from './users.service';
@@ -15,6 +16,7 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { DeleteAccountDto } from '../auth/dto/delete-account.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { getClientIp } from '../common/http/client-ip';
 
 @ApiTags('users')
 @ApiBearerAuth()
@@ -27,13 +29,26 @@ export class UsersController {
   @Get('me')
   @ApiOperation({ summary: 'Get current user profile' })
   async getProfile(@Request() req: any) {
-    return this.usersService.findById(req.user.id);
+    const user = await this.usersService.findById(req.user.id);
+    return this.usersService.toPublic(user);
   }
 
   @Patch('me')
-  @ApiOperation({ summary: 'Update current user profile' })
-  async updateProfile(@Request() req: any, @Body() updateUserDto: UpdateUserDto) {
-    return this.usersService.update(req.user.id, updateUserDto);
+  @ApiOperation({
+    summary: 'Update current user profile',
+    description:
+      'Alterações de e-mail são enviadas para confirmação em pendingEmail; o e-mail atual só muda após o clique no link.',
+  })
+  async updateProfile(
+    @Request() req: any,
+    @Body() updateUserDto: UpdateUserDto,
+    @Headers('accept-language') acceptLanguage?: string,
+  ) {
+    const user = await this.usersService.update(req.user.id, updateUserDto, {
+      requesterIp: getClientIp(req),
+      acceptLanguage,
+    });
+    return this.usersService.toPublic(user);
   }
 
   @Patch('me/password')
@@ -52,7 +67,10 @@ export class UsersController {
     @Request() req: any,
     @Body() deleteAccountDto: DeleteAccountDto,
   ) {
-    await this.usersService.removeWithPasswordCheck(req.user.id, deleteAccountDto);
+    await this.usersService.removeWithPasswordCheck(
+      req.user.id,
+      deleteAccountDto,
+    );
     return { message: 'Conta excluída com sucesso' };
   }
 }

@@ -12,9 +12,13 @@ describe('DomainAuthorizationService', () => {
   const hosts = new DomainHostService();
   const targets = new TargetUrlService();
   let repository: { find: jest.Mock };
+  let emailVerification: { assertVerified: jest.Mock };
   let service: DomainAuthorizationService;
 
-  const verified = (hostname: string, overrides: Record<string, unknown> = {}) => ({
+  const verified = (
+    hostname: string,
+    overrides: Record<string, unknown> = {},
+  ) => ({
     id: `id-${hostname}`,
     userId: 'user-1',
     hostname,
@@ -29,6 +33,9 @@ describe('DomainAuthorizationService', () => {
 
   beforeEach(() => {
     repository = { find: jest.fn().mockResolvedValue([]) };
+    emailVerification = {
+      assertVerified: jest.fn().mockResolvedValue(undefined),
+    };
     const config = {
       get: jest.fn((key: string) =>
         key === 'DEMO_TARGETS' ? 'demo.example.com' : undefined,
@@ -38,6 +45,7 @@ describe('DomainAuthorizationService', () => {
       repository as any,
       hosts,
       config,
+      emailVerification as any,
     );
   });
 
@@ -155,9 +163,9 @@ describe('DomainAuthorizationService', () => {
   it('domínio de outro usuário não vaza: query é escopada por userId', async () => {
     repository.find.mockResolvedValue([]);
 
-    await expect(authorize('https://verificado.com', 'user-2')).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
+    await expect(
+      authorize('https://verificado.com', 'user-2'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
 
     expect(repository.find).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -167,7 +175,9 @@ describe('DomainAuthorizationService', () => {
   });
 
   it('DEMO_TARGETS libera somente o host listado', async () => {
-    await expect(authorize('https://demo.example.com')).resolves.toBeUndefined();
+    await expect(
+      authorize('https://demo.example.com'),
+    ).resolves.toBeUndefined();
 
     await expect(
       authorize('https://sub.demo.example.com'),
@@ -182,7 +192,37 @@ describe('DomainAuthorizationService', () => {
 
     expect(target.hostname).toBe('verificado.com');
     expect(repository.find).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ userId: 'user-1' }) }),
+      expect.objectContaining({
+        where: expect.objectContaining({ userId: 'user-1' }),
+      }),
     );
+  });
+
+  it('bloqueia usuário com e-mail não verificado mesmo em DEMO_TARGETS', async () => {
+    emailVerification.assertVerified.mockRejectedValue(
+      new ForbiddenException('EMAIL_NOT_VERIFIED'),
+    );
+
+    await expect(
+      service.assertCanScan(
+        'user-1',
+        targets.normalize('https://demo.example.com'),
+        '1.2.3.4',
+      ),
+    ).rejects.toThrow('EMAIL_NOT_VERIFIED');
+
+    expect(repository.find).not.toHaveBeenCalled();
+  });
+
+  it('bloqueia usuário com e-mail não verificado antes de consultar domínios', async () => {
+    emailVerification.assertVerified.mockRejectedValue(
+      new ForbiddenException('EMAIL_NOT_VERIFIED'),
+    );
+
+    await expect(authorize('https://verificado.com')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+
+    expect(repository.find).not.toHaveBeenCalled();
   });
 });

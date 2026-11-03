@@ -29,6 +29,7 @@ describe('ScanProcessor', () => {
     isCancelled: jest.Mock;
   };
   let domainAuthorization: { assertCanScan: jest.Mock };
+  let emailVerification: { assertVerified: jest.Mock };
   let urlSafety: { validateTarget: jest.Mock; pinnedLookup: jest.Mock };
   const targetUrls = new TargetUrlService();
 
@@ -67,6 +68,9 @@ describe('ScanProcessor', () => {
     domainAuthorization = {
       assertCanScan: jest.fn().mockResolvedValue(undefined),
     };
+    emailVerification = {
+      assertVerified: jest.fn().mockResolvedValue(undefined),
+    };
     urlSafety = {
       validateTarget: jest.fn().mockResolvedValue([]),
       pinnedLookup: jest.fn(),
@@ -82,6 +86,7 @@ describe('ScanProcessor', () => {
       nucleiWorker as any,
       cancellation as any,
       domainAuthorization as any,
+      emailVerification as any,
       targetUrls,
       urlSafety as any,
     );
@@ -226,10 +231,7 @@ describe('ScanProcessor', () => {
       (c) => c[2] === ScanStatus.FAILED,
     );
     expect(failedCall).toBeDefined();
-    expect(failedCall![1]).toEqual([
-      ScanStatus.PENDING,
-      ScanStatus.RUNNING,
-    ]);
+    expect(failedCall![1]).toEqual([ScanStatus.PENDING, ScanStatus.RUNNING]);
     expect(failedCall![3]).toEqual(
       expect.objectContaining({
         errorMessage: expect.stringContaining('não autorizado'),
@@ -306,6 +308,29 @@ describe('ScanProcessor', () => {
     expect(failedCall![3]).toEqual(
       expect.objectContaining({
         errorMessage: expect.stringContaining('Alvo inválido no início do job'),
+      }),
+    );
+  });
+
+  it('e-mail não verificado bloqueia o job antes de qualquer scanner', async () => {
+    scansService.getStatus.mockResolvedValue(ScanStatus.PENDING);
+    emailVerification.assertVerified.mockRejectedValue(
+      new Error('EMAIL_NOT_VERIFIED'),
+    );
+
+    await processor.process(makeJob() as any);
+
+    expect(emailVerification.assertVerified).toHaveBeenCalledWith('user-1');
+    expect(domainAuthorization.assertCanScan).not.toHaveBeenCalled();
+    expect(cancellation.register).not.toHaveBeenCalled();
+    expect(apiScanner.scan).not.toHaveBeenCalled();
+    expect(vulnsService.createBulk).not.toHaveBeenCalled();
+    expect(scansService.transition).toHaveBeenCalledWith(
+      'scan-1',
+      [ScanStatus.PENDING, ScanStatus.RUNNING],
+      ScanStatus.FAILED,
+      expect.objectContaining({
+        errorMessage: expect.stringContaining('EMAIL_NOT_VERIFIED'),
       }),
     );
   });

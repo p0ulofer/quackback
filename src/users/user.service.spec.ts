@@ -2,21 +2,32 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { UsersService } from './users.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { User } from './user.entity';
-import { ConflictException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  ConflictException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { EmailVerificationService } from '../email-verification/email-verification.service';
 
 // 1. Interceptamos a biblioteca externa bcrypt
 jest.mock('bcrypt');
 
 describe('UsersService', () => {
   let service: UsersService;
-  
+
   // 2. Criamos o mock do repositório com os métodos que o Service utiliza
   const mockUserRepository = {
     findOne: jest.fn(),
     create: jest.fn(),
     save: jest.fn(),
     remove: jest.fn(),
+  };
+
+  const mockEmailVerification = {
+    assertRegistrationEmail: jest.fn(),
+    requestEmailChange: jest.fn(),
+    localeFromHeader: jest.fn().mockReturnValue('pt-BR'),
   };
 
   beforeEach(async () => {
@@ -28,11 +39,15 @@ describe('UsersService', () => {
           provide: getRepositoryToken(User),
           useValue: mockUserRepository,
         },
+        {
+          provide: EmailVerificationService,
+          useValue: mockEmailVerification,
+        },
       ],
     }).compile();
 
     service = module.get<UsersService>(UsersService);
-    
+
     // Limpamos o histórico dos mocks antes de cada teste para um não interferir no outro
     jest.clearAllMocks();
   });
@@ -44,16 +59,23 @@ describe('UsersService', () => {
   // --- TESTES DO MÉTODO CREATE ---
   describe('create', () => {
     it('deve criar e retornar um novo usuário com sucesso', async () => {
-      const createUserDto = { name: 'Teste', email: 'teste@teste.com', password: '123' };
-      
+      const createUserDto = {
+        name: 'Teste',
+        email: 'teste@teste.com',
+        password: '123',
+      };
+
       // Simula que a busca por email retornou null (ou seja, o email está livre)
       mockUserRepository.findOne.mockResolvedValue(null);
-      
+
       // Simula o comportamento do bcrypt.hash
       (bcrypt.hash as jest.Mock).mockResolvedValue('senha_hasheada');
-      
+
       // Simula o comportamento do TypeORM
-      const usuarioCriado = { ...createUserDto, passwordHash: 'senha_hasheada' };
+      const usuarioCriado = {
+        ...createUserDto,
+        passwordHash: 'senha_hasheada',
+      };
       mockUserRepository.create.mockReturnValue(usuarioCriado);
       mockUserRepository.save.mockResolvedValue({ id: '1', ...usuarioCriado });
 
@@ -61,27 +83,37 @@ describe('UsersService', () => {
       const result = await service.create(createUserDto);
 
       // Verificações (Asserts)
-      expect(mockUserRepository.findOne).toHaveBeenCalledWith({ where: { email: createUserDto.email } });
+      expect(mockUserRepository.findOne).toHaveBeenCalledWith({
+        where: { email: createUserDto.email },
+      });
       expect(bcrypt.hash).toHaveBeenCalledWith(createUserDto.password, 12);
       expect(mockUserRepository.save).toHaveBeenCalledWith(usuarioCriado);
       expect(result.id).toEqual('1');
     });
 
     it('deve lançar ConflictException se o email já estiver em uso', async () => {
-      const createUserDto = { name: 'Teste', email: 'teste@teste.com', password: '123' };
-      
+      const createUserDto = {
+        name: 'Teste',
+        email: 'teste@teste.com',
+        password: '123',
+      };
+
       // Simula que o findOne encontrou um usuário no banco
-      mockUserRepository.findOne.mockResolvedValue({ id: '2', email: 'teste@teste.com' });
+      mockUserRepository.findOne.mockResolvedValue({
+        id: '2',
+        email: 'teste@teste.com',
+      });
 
       // Espera que a promessa seja rejeitada com o erro ConflictException
-      await expect(service.create(createUserDto)).rejects.toThrow(ConflictException);
-      
+      await expect(service.create(createUserDto)).rejects.toThrow(
+        ConflictException,
+      );
+
       // Garante que o usuário não foi salvo se deu erro
       expect(mockUserRepository.save).not.toHaveBeenCalled();
     });
   });
 
-  
   describe('findById', () => {
     it('deve retornar o usuário se o ID existir no banco', async () => {
       const usuarioMock = { id: '1', name: 'João' };
@@ -89,7 +121,9 @@ describe('UsersService', () => {
 
       const result = await service.findById('1');
 
-      expect(mockUserRepository.findOne).toHaveBeenCalledWith({ where: { id: '1' } });
+      expect(mockUserRepository.findOne).toHaveBeenCalledWith({
+        where: { id: '1' },
+      });
       expect(result).toEqual(usuarioMock);
     });
 
@@ -124,7 +158,7 @@ describe('UsersService', () => {
       expect(result.name).toEqual('Novo Nome');
       expect(mockUserRepository.save).toHaveBeenCalled();
       // A senha enviada nunca deve ser persistida no usuário
-      expect((mockUserRepository.save.mock.calls[0][0] as any).password).toBeUndefined();
+      expect(mockUserRepository.save.mock.calls[0][0].password).toBeUndefined();
     });
 
     it('deve lançar ConflictException ao tentar atualizar para um email que já existe', async () => {
@@ -139,11 +173,16 @@ describe('UsersService', () => {
       // 1º findOne: busca o usuário pelo ID dentro do findById
       mockUserRepository.findOne.mockResolvedValueOnce(usuarioExistente);
       // 2º findOne: verifica se o novo email já está cadastrado em outro usuário
-      mockUserRepository.findOne.mockResolvedValueOnce({ id: '2', email: 'outro@teste.com' });
+      mockUserRepository.findOne.mockResolvedValueOnce({
+        id: '2',
+        email: 'outro@teste.com',
+      });
       // Senha atual confere
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
 
-      await expect(service.update('1', dtoUpdate)).rejects.toThrow(ConflictException);
+      await expect(service.update('1', dtoUpdate)).rejects.toThrow(
+        ConflictException,
+      );
     });
 
     it('deve lançar UnauthorizedException quando a senha estiver incorreta', async () => {
@@ -158,7 +197,9 @@ describe('UsersService', () => {
       mockUserRepository.findOne.mockResolvedValueOnce(usuarioExistente);
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
 
-      await expect(service.update('1', dtoUpdate)).rejects.toThrow(UnauthorizedException);
+      await expect(service.update('1', dtoUpdate)).rejects.toThrow(
+        UnauthorizedException,
+      );
       expect(mockUserRepository.save).not.toHaveBeenCalled();
     });
   });
@@ -171,7 +212,7 @@ describe('UsersService', () => {
 
       // Mock do findById
       mockUserRepository.findOne.mockResolvedValue(usuarioMock);
-      
+
       // Senha atual bate
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
       // Hash da nova senha
@@ -192,7 +233,9 @@ describe('UsersService', () => {
       // Senha atual não bate
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
 
-      await expect(service.changePassword('1', dto)).rejects.toThrow(UnauthorizedException);
+      await expect(service.changePassword('1', dto)).rejects.toThrow(
+        UnauthorizedException,
+      );
       expect(mockUserRepository.save).not.toHaveBeenCalled();
     });
   });
@@ -201,7 +244,7 @@ describe('UsersService', () => {
   describe('remove', () => {
     it('deve remover o usuário com sucesso', async () => {
       const usuarioMock = { id: '1', name: 'Teste' };
-      
+
       // Mock do findById
       mockUserRepository.findOne.mockResolvedValue(usuarioMock);
       mockUserRepository.remove.mockResolvedValue(usuarioMock);
@@ -215,8 +258,12 @@ describe('UsersService', () => {
   // --- TESTES DO MÉTODO VALIDATEPASSWORD ---
   describe('validatePassword', () => {
     it('deve retornar o usuário se o email e a senha estiverem corretos', async () => {
-      const usuarioMock = { id: '1', email: 'teste@teste.com', passwordHash: 'hash' };
-      
+      const usuarioMock = {
+        id: '1',
+        email: 'teste@teste.com',
+        passwordHash: 'hash',
+      };
+
       // Simula o findByEmail
       mockUserRepository.findOne.mockResolvedValue(usuarioMock);
       // Senha bate
@@ -230,23 +277,31 @@ describe('UsersService', () => {
     it('deve retornar null se o usuário não for encontrado pelo email', async () => {
       mockUserRepository.findOne.mockResolvedValue(null);
 
-      const result = await service.validatePassword('naoexiste@teste.com', '123');
+      const result = await service.validatePassword(
+        'naoexiste@teste.com',
+        '123',
+      );
 
       expect(result).toBeNull();
     });
 
     it('deve retornar null se a senha estiver incorreta', async () => {
-      const usuarioMock = { id: '1', email: 'teste@teste.com', passwordHash: 'hash' };
-      
+      const usuarioMock = {
+        id: '1',
+        email: 'teste@teste.com',
+        passwordHash: 'hash',
+      };
+
       mockUserRepository.findOne.mockResolvedValue(usuarioMock);
       // Senha NÃO bate
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
 
-      const result = await service.validatePassword('teste@teste.com', 'senhaerrada');
+      const result = await service.validatePassword(
+        'teste@teste.com',
+        'senhaerrada',
+      );
 
       expect(result).toBeNull();
     });
   });
-
-  
 });

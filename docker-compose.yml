@@ -12,6 +12,9 @@ services:
       timeout: 5s
       retries: 5
 
+  # O envio de e-mail usa a API HTTPS do Brevo (porta 443). Não há mais
+  # servidor SMTP/Mailpit no desenvolvimento.
+
   backend:
     build:
       context: .
@@ -36,6 +39,16 @@ services:
       - TOOL_TIMEOUT_NUCLEI=${TOOL_TIMEOUT_NUCLEI}
       - NUCLEI_CONCURRENCY=${NUCLEI_CONCURRENCY}
       - TOOL_NUCLEI_ENABLED=${TOOL_NUCLEI_ENABLED}
+      # E-mail / verificação de conta (Brevo por HTTPS)
+      - BREVO_API_KEY=${BREVO_API_KEY}
+      - EMAIL_FROM_ADDRESS=${EMAIL_FROM_ADDRESS}
+      - EMAIL_FROM_NAME=${EMAIL_FROM_NAME}
+      - EMAIL_HTTP_TIMEOUT_MS=${EMAIL_HTTP_TIMEOUT_MS:-10000}
+      - EMAIL_VERIFICATION_HASH_SECRET=${EMAIL_VERIFICATION_HASH_SECRET}
+      - EMAIL_VERIFICATION_CODE_TTL_MINUTES=${EMAIL_VERIFICATION_CODE_TTL_MINUTES:-10}
+      - APP_URL=${APP_URL:-http://localhost:3000}
+      - EMAIL_VERIFICATION_TTL_HOURS=${EMAIL_VERIFICATION_TTL_HOURS:-24}
+      - EMAIL_VERIFICATION_MX_CHECK=${EMAIL_VERIFICATION_MX_CHECK:-true}
     command: npm run start:dev
     depends_on:
       redis:

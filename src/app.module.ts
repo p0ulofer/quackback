@@ -22,6 +22,10 @@ import { Application } from './applications/application.entity';
 import { RemediationPlan } from './remediation-plans/remediation-plan.entity';
 import { RemediationPlanVulnerability } from './remediation-plans/remediation-plan-vulnerability.entity';
 import { DomainVerification } from './domains/domain-verification.entity';
+import { EmailVerificationToken } from './email-verification/email-verification-token.entity';
+import { AuditLog } from './audit-log/audit-log.entity';
+import { EmailVerificationModule } from './email-verification/email-verification.module';
+import { AuditLogModule } from './audit-log/audit-log.module';
 import { ScanProcessor } from './scans/scan.processor';
 import { ApiScannerWorker } from './scans/workers/api-scanner.worker';
 import { DependencyAnalyzerWorker } from './scans/workers/dependency-analyzer.worker';
@@ -51,6 +55,8 @@ import { NucleiWorker } from './scans/workers/nuclei.worker';
             RemediationPlan,
             RemediationPlanVulnerability,
             DomainVerification,
+            EmailVerificationToken,
+            AuditLog,
           ],
           synchronize: !isProduction,
           migrationsRun: false,
@@ -94,6 +100,8 @@ import { NucleiWorker } from './scans/workers/nuclei.worker';
     ApplicationsModule,
     RemediationPlansModule,
     DomainsModule,
+    AuditLogModule,
+    EmailVerificationModule,
   ],
   providers: [
     ScanProcessor,

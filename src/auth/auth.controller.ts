@@ -6,14 +6,9 @@ import {
   HttpCode,
   HttpStatus,
   UseGuards,
-  Request,
+  Headers,
 } from '@nestjs/common';
-import {
-  ApiTags,
-  ApiOperation,
-  ApiResponse,
-  ApiBearerAuth,
-} from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -28,8 +23,11 @@ export class AuthController {
   @Post('register')
   @ApiOperation({ summary: 'Register a new user' })
   @ApiResponse({ status: 201, description: 'User registered successfully' })
-  async register(@Body() registerDto: RegisterDto) {
-    return this.authService.register(registerDto);
+  async register(
+    @Body() registerDto: RegisterDto,
+    @Headers('accept-language') acceptLanguage?: string,
+  ) {
+    return this.authService.register(registerDto, acceptLanguage);
   }
 
   @Post('login')
@@ -54,8 +52,4 @@ export class AuthController {
   async logout() {
     return this.authService.logout();
   }
-
-  
-
-  
 }

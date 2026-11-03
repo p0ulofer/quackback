@@ -18,6 +18,7 @@ import { DependencyAnalyzerWorker } from './workers/dependency-analyzer.worker';
 import { ConfigAnalyzerWorker } from './workers/config-analyzer.worker';
 import { NucleiWorker } from './workers/nuclei.worker';
 import { DomainAuthorizationService } from '../domains/domain-authorization.service';
+import { EmailVerificationService } from '../email-verification/email-verification.service';
 import {
   TargetUrlService,
   type NormalizedTargetUrl,
@@ -49,6 +50,7 @@ export class ScanProcessor extends WorkerHost {
     private readonly nucleiWorker: NucleiWorker,
     private readonly cancellation: ScanCancellationService,
     private readonly domainAuthorization: DomainAuthorizationService,
+    private readonly emailVerification: EmailVerificationService,
     private readonly targetUrlService: TargetUrlService,
     private readonly urlSafetyService: UrlSafetyService,
   ) {
@@ -111,18 +113,21 @@ export class ScanProcessor extends WorkerHost {
     // Revalidação OBRIGATÓRIA no início do job: o domínio pode ter sido
     // removido ou expirado enquanto o job esperava na fila. Nenhum scanner
     // roda se a autorização falhar.
-    const userId = job.data.userId ?? (await this.scansService.getScanUserId(scanId));
+    const userId =
+      job.data.userId ?? (await this.scansService.getScanUserId(scanId));
     try {
       if (!userId) {
         throw new Error('Dono do scan não encontrado.');
       }
+      // Bloqueio também fora do caminho HTTP (requeue/reconciliação/stalled).
+      await this.emailVerification.assertVerified(userId);
       await this.domainAuthorization.assertCanScan(userId, target, 'job');
     } catch (error) {
       await this.denyJob(
         scanId,
         userId ?? null,
         'scan.job_denied',
-        `Domínio não autorizado para o scan: ${(error as Error).message}`,
+        `E-mail não verificado ou domínio não autorizado para o scan: ${(error as Error).message}`,
         error,
       );
       return;
@@ -336,10 +341,7 @@ export class ScanProcessor extends WorkerHost {
    * OOM) falha sem novo reprocessamento — e o scan não fica preso em
    * RUNNING para sempre. */
   @OnWorkerEvent('failed')
-  async onJobFailed(
-    job: Job<ScanJobData>,
-    error: Error,
-  ): Promise<void> {
+  async onJobFailed(job: Job<ScanJobData>, error: Error): Promise<void> {
     const scanId = job?.data?.scanId;
     if (!scanId) return;
 

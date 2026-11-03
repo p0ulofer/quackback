@@ -9,6 +9,7 @@ import {
 } from './domain-verification.enums';
 import { DomainHostService } from './domain-host.service';
 import type { NormalizedTargetUrl } from '../common/security/target-url.service';
+import { EmailVerificationService } from '../email-verification/email-verification.service';
 
 interface AuditFields {
   userId: string;
@@ -36,6 +37,7 @@ export class DomainAuthorizationService {
     private readonly domainRepository: Repository<DomainVerification>,
     private readonly hosts: DomainHostService,
     config: ConfigService,
+    private readonly emailVerification: EmailVerificationService,
   ) {
     this.demoTargets = this.hosts.parseDemoTargets(
       config.get<string>('DEMO_TARGETS'),
@@ -47,6 +49,10 @@ export class DomainAuthorizationService {
     target: NormalizedTargetUrl,
     requesterIp?: string,
   ): Promise<void> {
+    // E-mail não comprovado também bloqueia a autorização — inclusive para
+    // requeue/reconciliação e para o início do job no ScanProcessor.
+    await this.emailVerification.assertVerified(userId);
+
     // `target` já foi normalizado por TargetUrlService. A autorização usa
     // exatamente o hostname que será passado aos scanners — nunca reparseia
     // a string original.
@@ -74,14 +80,11 @@ export class DomainAuthorizationService {
     const now = Date.now();
     const valid = verified.filter(
       (domain) =>
-        domain.expiresAt !== null &&
-        new Date(domain.expiresAt).getTime() > now,
+        domain.expiresAt !== null && new Date(domain.expiresAt).getTime() > now,
     );
 
     // Host exato: qualquer método de verificação prova aquele host.
-    const exact = valid.find(
-      (domain) => domain.hostname === targetHostname,
-    );
+    const exact = valid.find((domain) => domain.hostname === targetHostname);
     if (exact) {
       this.logDecision({
         userId,

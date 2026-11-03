@@ -12,17 +12,29 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { DeleteAccountDto } from '../auth/dto/delete-account.dto';
+import { EmailVerificationService } from '../email-verification/email-verification.service';
+
+export interface UpdateUserContext {
+  requesterIp?: string;
+  acceptLanguage?: string;
+}
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+    private readonly emailVerification: EmailVerificationService,
   ) {}
 
+  normalizeEmail(email: string): string {
+    return email.trim().toLowerCase();
+  }
+
   async create(createUserDto: CreateUserDto): Promise<User> {
+    const email = this.normalizeEmail(createUserDto.email);
     const existing = await this.userRepository.findOne({
-      where: { email: createUserDto.email },
+      where: { email },
     });
 
     if (existing) {
@@ -33,7 +45,9 @@ export class UsersService {
 
     const user = this.userRepository.create({
       name: createUserDto.name,
-      email: createUserDto.email,
+      email,
+      emailVerifiedAt: null,
+      pendingEmail: null,
       passwordHash,
     });
 
@@ -49,10 +63,16 @@ export class UsersService {
   }
 
   async findByEmail(email: string): Promise<User | null> {
-    return this.userRepository.findOne({ where: { email } });
+    return this.userRepository.findOne({
+      where: { email: this.normalizeEmail(email) },
+    });
   }
 
-  async update(id: string, updateUserDto: UpdateUserDto): Promise<User> {
+  async update(
+    id: string,
+    updateUserDto: UpdateUserDto,
+    context?: UpdateUserContext,
+  ): Promise<User> {
     const user = await this.findById(id);
 
     const isPasswordValid = await bcrypt.compare(
@@ -64,23 +84,45 @@ export class UsersService {
       throw new UnauthorizedException('Senha incorreta.');
     }
 
-    if (updateUserDto.email && updateUserDto.email !== user.email) {
-      const existing = await this.userRepository.findOne({
-        where: { email: updateUserDto.email },
-      });
-      if (existing) {
-        throw new ConflictException('Email já está em uso');
+    let requestedEmail: string | null = null;
+    if (updateUserDto.email) {
+      requestedEmail = this.normalizeEmail(updateUserDto.email);
+      if (requestedEmail !== user.email) {
+        const existing = await this.userRepository.findOne({
+          where: [{ email: requestedEmail }, { pendingEmail: requestedEmail }],
+        });
+        if (existing && existing.id !== user.id) {
+          throw new ConflictException('Email já está em uso');
+        }
+
+        // A validação de descartáveis/MX acontece ANTES de prometer a troca.
+        await this.emailVerification.assertRegistrationEmail(requestedEmail);
+      } else {
+        requestedEmail = null;
       }
     }
 
     if (updateUserDto.name !== undefined) {
       user.name = updateUserDto.name;
     }
-    if (updateUserDto.email !== undefined) {
-      user.email = updateUserDto.email;
+    if (requestedEmail) {
+      // Só vira `email` depois que o usuário confirmar o código enviado ao
+      // novo endereço. Enquanto isso, o e-mail antigo continua valendo.
+      user.pendingEmail = requestedEmail;
     }
 
-    return this.userRepository.save(user);
+    const saved = await this.userRepository.save(user);
+
+    if (requestedEmail) {
+      await this.emailVerification.requestEmailChange(
+        saved,
+        requestedEmail,
+        this.emailVerification.localeFromHeader(context?.acceptLanguage),
+        context?.requesterIp,
+      );
+    }
+
+    return saved;
   }
 
   async changePassword(
@@ -107,7 +149,10 @@ export class UsersService {
     await this.userRepository.remove(user);
   }
 
-  async validatePassword(email: string, password: string): Promise<User | null> {
+  async validatePassword(
+    email: string,
+    password: string,
+  ): Promise<User | null> {
     const user = await this.findByEmail(email);
     if (!user) {
       return null;
@@ -120,23 +165,40 @@ export class UsersService {
 
     return user;
   }
-  async removeWithPasswordCheck(userId: string, dto: DeleteAccountDto): Promise<void> {
+  async removeWithPasswordCheck(
+    userId: string,
+    dto: DeleteAccountDto,
+  ): Promise<void> {
     const user = await this.findById(userId);
-  
+
     if (!user) {
       throw new NotFoundException('Usuário não encontrado.');
     }
-  
+
     const validatedUser = await this.validatePassword(user.email, dto.password);
-  
+
     if (!validatedUser) {
       throw new UnauthorizedException('Senha incorreta.');
     }
-  
+
     await this.remove(userId);
   }
 
   async delete(userId: string): Promise<void> {
     await this.userRepository.delete(userId);
+  }
+
+  /** Payload público do usuário (sem hash de senha). */
+  toPublic(user: User) {
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      emailVerified: user.emailVerifiedAt !== null,
+      emailVerifiedAt: user.emailVerifiedAt,
+      pendingEmail: user.pendingEmail,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    };
   }
 }

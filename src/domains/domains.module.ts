@@ -10,9 +10,13 @@ import { DomainHostService } from './domain-host.service';
 import { DomainReverificationService } from './domain-reverification.service';
 import { DomainVerificationService } from './domain-verification.service';
 import { DomainVerifyThrottleGuard } from './domain-verify-throttle.guard';
+import { EmailVerificationModule } from '../email-verification/email-verification.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([DomainVerification])],
+  imports: [
+    TypeOrmModule.forFeature([DomainVerification]),
+    EmailVerificationModule,
+  ],
   controllers: [DomainsController],
   providers: [
     DomainsService,

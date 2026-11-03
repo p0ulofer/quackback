@@ -14,6 +14,7 @@ describe('UsersController', () => {
     changePassword: jest.fn(),
     remove: jest.fn(),
     removeWithPasswordCheck: jest.fn(),
+    toPublic: jest.fn((user) => user),
   };
 
   beforeEach(async () => {
@@ -69,7 +70,10 @@ describe('UsersController', () => {
       const req = { user: { id: 'user-id-123' } };
       const result = await controller.updateProfile(req, dto);
 
-      expect(service.update).toHaveBeenCalledWith('user-id-123', dto);
+      expect(service.update).toHaveBeenCalledWith('user-id-123', dto, {
+        requesterIp: 'unknown',
+        acceptLanguage: undefined,
+      });
       expect(result).toEqual(usuarioAtualizado);
     });
   });
@@ -95,7 +99,10 @@ describe('UsersController', () => {
       const dto = { password: 'senha123' };
       const result = await controller.deleteAccount(req, dto);
 
-      expect(service.removeWithPasswordCheck).toHaveBeenCalledWith('user-id-123', dto);
+      expect(service.removeWithPasswordCheck).toHaveBeenCalledWith(
+        'user-id-123',
+        dto,
+      );
       expect(result).toEqual({ message: 'Conta excluída com sucesso' });
     });
   });

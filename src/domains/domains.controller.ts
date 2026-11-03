@@ -19,10 +19,8 @@ import {
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { getClientIp } from '../common/http/client-ip';
 import { DomainVerifyThrottleGuard } from './domain-verify-throttle.guard';
-import {
-  DomainResponse,
-  DomainsService,
-} from './domains.service';
+import { EmailVerifiedGuard } from '../email-verification/email-verified.guard';
+import { DomainResponse, DomainsService } from './domains.service';
 import { CreateDomainDto } from './dto/create-domain.dto';
 import { VerifyDomainDto } from './dto/verify-domain.dto';
 
@@ -35,6 +33,7 @@ export class DomainsController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @UseGuards(EmailVerifiedGuard)
   @ApiOperation({
     summary: 'Cadastra um domínio e retorna as instruções de verificação',
     description:
@@ -61,7 +60,7 @@ export class DomainsController {
 
   @Post(':id/verify')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(DomainVerifyThrottleGuard)
+  @UseGuards(DomainVerifyThrottleGuard, EmailVerifiedGuard)
   @ApiOperation({
     summary: 'Executa a verificação de propriedade (dns ou file)',
     description:
