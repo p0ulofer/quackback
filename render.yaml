@@ -38,6 +38,8 @@ services:
         sync: false
       - key: ALLOW_PRIVATE_URLS
         sync: false
+      - key: ALLOW_UNVERIFIED_SCANS
+        sync: false
       - key: SCAN_RATE_LIMIT_PER_MINUTE
         sync: false
       - key: SCAN_MODE

@@ -32,6 +32,8 @@ export class DomainAuthorizationService {
   private readonly logger = new Logger(DomainAuthorizationService.name);
   private readonly demoTargets: Set<string>;
 
+  private readonly allowUnverifiedScans: boolean;
+
   constructor(
     @InjectRepository(DomainVerification)
     private readonly domainRepository: Repository<DomainVerification>,
@@ -42,6 +44,11 @@ export class DomainAuthorizationService {
     this.demoTargets = this.hosts.parseDemoTargets(
       config.get<string>('DEMO_TARGETS'),
     );
+    // Bypass temporário de verificação de propriedade de domínio.
+    // Mantém a verificação de e-mail e o SSRF; libera qualquer alvo.
+    // ATENÇÃO: deixar false em produção normal.
+    this.allowUnverifiedScans =
+      config.get<string>('ALLOW_UNVERIFIED_SCANS') === 'true';
   }
 
   async assertCanScan(
@@ -52,6 +59,22 @@ export class DomainAuthorizationService {
     // E-mail não comprovado também bloqueia a autorização — inclusive para
     // requeue/reconciliação e para o início do job no ScanProcessor.
     await this.emailVerification.assertVerified(userId);
+
+    // Bypass temporário: libera qualquer alvo sem verificação de propriedade.
+    // A verificação de e-mail e o SSRF continuam obrigatórios.
+    if (this.allowUnverifiedScans) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'scan.authorization',
+          userId,
+          hostname: target.hostname,
+          requesterIp,
+          allowed: true,
+          reason: 'allow_unverified_scans',
+        }),
+      );
+      return;
+    }
 
     // `target` já foi normalizado por TargetUrlService. A autorização usa
     // exatamente o hostname que será passado aos scanners — nunca reparseia
