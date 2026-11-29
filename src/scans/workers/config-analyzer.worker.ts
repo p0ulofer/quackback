@@ -227,7 +227,7 @@ export class ConfigAnalyzerWorker {
         if (response.status === 200) {
           // Check for soft-404 - SPAs may return 200 with the same content
           if (await this.soft404Service.isSoft404(baseUrl, response)) continue;
-          
+
           const body =
             typeof response.data === 'string'
               ? response.data
@@ -436,7 +436,7 @@ export class ConfigAnalyzerWorker {
         if (response.status === 200) {
           // Check for soft-404 - SPAs may return 200 with the same content
           if (await this.soft404Service.isSoft404(baseUrl, response)) continue;
-          
+
           const body =
             typeof response.data === 'string'
               ? response.data
@@ -637,7 +637,7 @@ export class ConfigAnalyzerWorker {
 
         // Check for soft-404 - SPAs may return 200 with the same content
         if (await this.soft404Service.isSoft404(baseUrl, response)) continue;
-        
+
         const body =
           typeof response.data === 'string'
             ? response.data

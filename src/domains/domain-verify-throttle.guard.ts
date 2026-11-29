@@ -20,7 +20,9 @@ export class DomainVerifyThrottleGuard implements CanActivate {
   private readonly windowMs = 60_000;
 
   canActivate(context: ExecutionContext): boolean {
-    const request = context.switchToHttp().getRequest<Request & { user?: { id?: string } }>();
+    const request = context
+      .switchToHttp()
+      .getRequest<Request & { user?: { id?: string } }>();
     const key = request.user?.id ?? getClientIp(request);
     const now = Date.now();
     const windowStart = now - this.windowMs;

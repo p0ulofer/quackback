@@ -61,7 +61,10 @@ export class VulnerabilitiesService {
 
     if (filters?.urgent) {
       qb.andWhere('v.status IN (:...urgentStatuses)', {
-        urgentStatuses: [VulnerabilityStatus.OPEN, VulnerabilityStatus.CONFIRMED],
+        urgentStatuses: [
+          VulnerabilityStatus.OPEN,
+          VulnerabilityStatus.CONFIRMED,
+        ],
       });
       const severityOrder =
         "CASE v.severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 WHEN 'low' THEN 4 WHEN 'info' THEN 5 END";
@@ -82,7 +85,9 @@ export class VulnerabilitiesService {
     });
 
     if (!vuln) {
-      throw new NotFoundException(`Vulnerabilidade com ID ${id} não encontrada`);
+      throw new NotFoundException(
+        `Vulnerabilidade com ID ${id} não encontrada`,
+      );
     }
 
     if (vuln.scan.userId !== userId) {

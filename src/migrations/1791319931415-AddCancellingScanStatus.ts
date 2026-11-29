@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class AddCancellingScanStatus1791319931415
-  implements MigrationInterface
-{
+export class AddCancellingScanStatus1791319931415 implements MigrationInterface {
   name = 'AddCancellingScanStatus1791319931415';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

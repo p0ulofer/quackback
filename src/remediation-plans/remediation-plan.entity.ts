@@ -50,11 +50,9 @@ export class RemediationPlan {
   @Column({ type: 'timestamp', nullable: true })
   completedAt: Date | null;
 
-  @OneToMany(
-    () => RemediationPlanVulnerability,
-    (rpv) => rpv.remediationPlan,
-    { cascade: true },
-  )
+  @OneToMany(() => RemediationPlanVulnerability, (rpv) => rpv.remediationPlan, {
+    cascade: true,
+  })
   vulnerabilities: RemediationPlanVulnerability[];
 
   @CreateDateColumn()

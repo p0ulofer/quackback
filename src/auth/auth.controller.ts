@@ -2,13 +2,20 @@ import {
   Controller,
   Post,
   Delete,
+  Get,
   Body,
   HttpCode,
   HttpStatus,
   UseGuards,
+  Request,
   Headers,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -28,6 +35,14 @@ export class AuthController {
     @Headers('accept-language') acceptLanguage?: string,
   ) {
     return this.authService.register(registerDto, acceptLanguage);
+  }
+
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Get current user (alias of /users/me)' })
+  async me(@Request() req: any) {
+    return this.authService.getProfile(req.user.id);
   }
 
   @Post('login')

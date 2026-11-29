@@ -177,4 +177,20 @@ describe('AuthService', () => {
       ).rejects.toBeInstanceOf(UnauthorizedException);
     });
   });
+
+  describe('getProfile', () => {
+    it('devolve o usuário público com o estado de verificação', async () => {
+      usersService.findById.mockResolvedValue(
+        makeUser({ pendingEmail: 'nova@example.com' }),
+      );
+
+      const profile = await service.getProfile('user-1');
+
+      expect(profile).toMatchObject({
+        id: 'user-1',
+        emailVerified: false,
+        pendingEmail: 'nova@example.com',
+      });
+    });
+  });
 });

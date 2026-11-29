@@ -1,6 +1,4 @@
-import {
-  TargetUrlService,
-} from './target-url.service';
+import { TargetUrlService } from './target-url.service';
 import { UrlValidationError } from './url-safety.service';
 
 describe('TargetUrlService — parsing canônico do alvo', () => {

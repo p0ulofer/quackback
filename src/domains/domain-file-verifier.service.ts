@@ -99,9 +99,7 @@ export class DomainFileVerifierService {
         callback: (...args: unknown[]) => void,
       ) => {
         if (lookupOptions?.all) {
-          callback(null, [
-            { address: target.address, family: target.family },
-          ]);
+          callback(null, [{ address: target.address, family: target.family }]);
           return;
         }
         callback(null, target.address, target.family);
@@ -111,6 +109,7 @@ export class DomainFileVerifierService {
 
     return new Promise<FetchResponse>((resolve, reject) => {
       let settled = false;
+      // eslint-disable-next-line prefer-const -- atribuído depois do timer, que o referencia nos callbacks.
       let request: ClientRequest;
 
       const finish = (fn: () => void) => {
@@ -161,7 +160,9 @@ export class DomainFileVerifierService {
             return;
           }
           if (next.username || next.password) {
-            finish(() => reject(new Error('Redirect com credenciais bloqueado.')));
+            finish(() =>
+              reject(new Error('Redirect com credenciais bloqueado.')),
+            );
             return;
           }
           if (next.protocol !== 'https:' && next.protocol !== 'http:') {
@@ -182,16 +183,15 @@ export class DomainFileVerifierService {
           return;
         }
 
-        const declaredLength = Number(
-          response.headers['content-length'] ?? 0,
-        );
-        if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
+        const declaredLength = Number(response.headers['content-length'] ?? 0);
+        if (
+          Number.isFinite(declaredLength) &&
+          declaredLength > MAX_BODY_BYTES
+        ) {
           response.destroy();
           finish(() =>
             reject(
-              new Error(
-                'Arquivo de verificação excede o limite de 4 KB.',
-              ),
+              new Error('Arquivo de verificação excede o limite de 4 KB.'),
             ),
           );
           return;
@@ -206,9 +206,7 @@ export class DomainFileVerifierService {
             response.destroy();
             finish(() =>
               reject(
-                new Error(
-                  'Arquivo de verificação excede o limite de 4 KB.',
-                ),
+                new Error('Arquivo de verificação excede o limite de 4 KB.'),
               ),
             );
             return;
@@ -241,4 +239,5 @@ export class DomainFileVerifierService {
     const message =
       error instanceof Error ? error.message : 'Falha ao buscar o arquivo.';
     return message.length > 200 ? `${message.slice(0, 200)}…` : message;
-  }}
+  }
+}

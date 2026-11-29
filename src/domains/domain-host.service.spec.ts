@@ -18,12 +18,16 @@ describe('DomainHostService', () => {
   });
 
   it('rejeita IP literal IPv4 e IPv6', () => {
-    expect(() => service.normalize('127.0.0.1')).toThrow(InvalidDomainHostError);
+    expect(() => service.normalize('127.0.0.1')).toThrow(
+      InvalidDomainHostError,
+    );
     expect(() => service.normalize('[::1]')).toThrow(InvalidDomainHostError);
   });
 
   it('rejeita localhost e subdomínio de localhost', () => {
-    expect(() => service.normalize('localhost')).toThrow(InvalidDomainHostError);
+    expect(() => service.normalize('localhost')).toThrow(
+      InvalidDomainHostError,
+    );
     expect(() => service.normalize('app.localhost')).toThrow(
       InvalidDomainHostError,
     );

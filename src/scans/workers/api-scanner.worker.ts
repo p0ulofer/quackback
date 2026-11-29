@@ -456,7 +456,7 @@ export class ApiScannerWorker {
         if (response.status === 200) {
           // Check for soft-404 - SPAs may return 200 with the same content
           if (await this.soft404Service.isSoft404(baseUrl, response)) continue;
-          
+
           vulns.push({
             title: `Documentação Swagger/OpenAPI pública exposta: ${path}`,
             description: `A documentação da API está acessível em ${path} sem autenticação. Isso expõe a estrutura completa da API.`,
@@ -561,7 +561,11 @@ export class ApiScannerWorker {
 
     const versionPatterns = ['/v1/', '/v2/', '/api/v1', '/api/v2'];
 
-    const available: { path: string; status: number; response: AxiosResponse }[] = [];
+    const available: {
+      path: string;
+      status: number;
+      response: AxiosResponse;
+    }[] = [];
 
     for (const version of versionPatterns) {
       try {
@@ -582,7 +586,7 @@ export class ApiScannerWorker {
     for (const item of activeV1) {
       // Check for soft-404 - SPAs may return 200 with the same content
       if (await this.soft404Service.isSoft404(baseUrl, item.response)) continue;
-      
+
       if (activeV2.length > 0) {
         vulns.push({
           title: `Versão antiga de API exposta: ${item.path}`,
@@ -625,9 +629,7 @@ export class ApiScannerWorker {
     const findings: VulnerabilityFinding[] = [];
     let routesTested = 0;
 
-    findings.push(
-      ...(await this.runNuclei(baseUrl, hasAuthSurface, scanId)),
-    );
+    findings.push(...(await this.runNuclei(baseUrl, hasAuthSurface, scanId)));
     this.cancellation.throwIfCancelled(scanId);
 
     const ffufResult = await this.runFfuf(baseUrl, hasAuthSurface, scanId);
@@ -635,9 +637,7 @@ export class ApiScannerWorker {
     routesTested += ffufResult.routesTested;
     this.cancellation.throwIfCancelled(scanId);
 
-    findings.push(
-      ...(await this.runNikto(baseUrl, hasAuthSurface, scanId)),
-    );
+    findings.push(...(await this.runNikto(baseUrl, hasAuthSurface, scanId)));
 
     return { findings, routesTested };
   }
@@ -677,7 +677,10 @@ export class ApiScannerWorker {
       ? 'exposure,misconfiguration,headers,cve,default-login,tech'
       : 'exposure,misconfiguration,headers,cve';
 
-    const concurrency = this.toolRunner.getConcurrency('NUCLEI_CONCURRENCY', 10);
+    const concurrency = this.toolRunner.getConcurrency(
+      'NUCLEI_CONCURRENCY',
+      10,
+    );
 
     const result = await this.toolRunner.run(
       {
@@ -719,7 +722,9 @@ export class ApiScannerWorker {
     );
 
     if (result.stderr) {
-      this.logger.warn(`Nuclei stderr (últimos 500 chars): ${result.stderr.slice(-500)}`);
+      this.logger.warn(
+        `Nuclei stderr (últimos 500 chars): ${result.stderr.slice(-500)}`,
+      );
     }
 
     if (!result.available || !result.stdout) {
@@ -960,8 +965,9 @@ export class ApiScannerWorker {
           const redirectHost = new URL(redirectUrl).hostname;
           const redirectPath = new URL(redirectUrl).pathname;
           if (
-            redirectHost !== targetHost &&
-            redirectPath === item.endpoint?.replace(new URL(baseUrl).origin, '') ||
+            (redirectHost !== targetHost &&
+              redirectPath ===
+                item.endpoint?.replace(new URL(baseUrl).origin, '')) ||
             redirectPath === `/${(item.endpoint || '').split('/').pop()}`
           ) {
             canonicalRedirects++;
@@ -1152,12 +1158,15 @@ export class ApiScannerWorker {
 
   private isNiktoUncertain(msg: string): boolean {
     const lower = msg.toLowerCase();
-    
+
     // Nikto's own uncertainty signals
-    if (lower.includes('this might be interesting') || lower.includes('might be')) {
+    if (
+      lower.includes('this might be interesting') ||
+      lower.includes('might be')
+    ) {
       return true;
     }
-    
+
     // Generic tool signatures without content validation
     // (e.g., JAMon detected on a Node/Express app)
     const genericSignatures = [
@@ -1170,13 +1179,13 @@ export class ApiScannerWorker {
       '/ftp/',
       '/public/',
     ];
-    
+
     for (const sig of genericSignatures) {
       if (lower.includes(sig)) {
         return true;
       }
     }
-    
+
     return false;
   }
 
@@ -1194,8 +1203,6 @@ export class ApiScannerWorker {
     }
   }
 
-
-
   private async detectAuthenticatedSurface(baseUrl: string): Promise<boolean> {
     try {
       const response = await this.httpClient.get(baseUrl, { timeout: 5000 });
@@ -1207,8 +1214,7 @@ export class ApiScannerWorker {
 
       // 1. Cookie de sessão
       const setCookie = String(headers['set-cookie'] || '');
-      const hasSessionCookie =
-        /session|sid|token|auth|jwt/i.test(setCookie);
+      const hasSessionCookie = /session|sid|token|auth|jwt/i.test(setCookie);
 
       // 2. Rotas de login/auth na homepage (HTML ou meta tags)
       const hasLoginReferences =
@@ -1220,10 +1226,9 @@ export class ApiScannerWorker {
         /<form/i.test(body);
 
       // 4. Headers de API com estado
-      const hasApiState =
-        /x-access-token|authorization|www-authenticate/i.test(
-          String(headers['www-authenticate'] || ''),
-        );
+      const hasApiState = /x-access-token|authorization|www-authenticate/i.test(
+        String(headers['www-authenticate'] || ''),
+      );
 
       // 5. SPAs com rotas de auth no JS (angular/vue react hash routing)
       const hasSpaAuthRoutes =
@@ -1249,8 +1254,6 @@ export class ApiScannerWorker {
       return false;
     }
   }
-
-
 
   private normalizeFuzzPath(fuzz: string): string {
     const fallback = fuzz.startsWith('/') ? fuzz : `/${fuzz}`;

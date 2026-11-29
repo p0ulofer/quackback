@@ -99,6 +99,11 @@ export class AuthService {
     return { message: 'Logout realizado com sucesso' };
   }
 
+  async getProfile(userId: string) {
+    const user = await this.usersService.findById(userId);
+    return this.usersService.toPublic(user);
+  }
+
   private async generateTokens(userId: string, email: string) {
     const payload: JwtPayload = { sub: userId, email };
 

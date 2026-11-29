@@ -16,7 +16,9 @@ export class CreateRemediationPlanDto {
   @MaxLength(500)
   title: string;
 
-  @ApiPropertyOptional({ example: 'Plano para corrigir vulnerabilidades de headers HTTP' })
+  @ApiPropertyOptional({
+    example: 'Plano para corrigir vulnerabilidades de headers HTTP',
+  })
   @IsOptional()
   @IsString()
   description?: string;

@@ -45,12 +45,16 @@ export class RemediationPlansService {
     });
 
     if (vulns.length !== dto.vulnerabilityIds.length) {
-      throw new BadRequestException('Uma ou mais vulnerabilidades não foram encontradas');
+      throw new BadRequestException(
+        'Uma ou mais vulnerabilidades não foram encontradas',
+      );
     }
 
     for (const vuln of vulns) {
       if (vuln.scan.userId !== userId) {
-        throw new ForbiddenException('Acesso negado a uma ou mais vulnerabilidades');
+        throw new ForbiddenException(
+          'Acesso negado a uma ou mais vulnerabilidades',
+        );
       }
     }
 
@@ -122,7 +126,8 @@ export class RemediationPlansService {
     if (dto.title !== undefined) plan.title = dto.title;
     if (dto.description !== undefined) plan.description = dto.description;
     if (dto.assignedToId !== undefined) plan.assignedToId = dto.assignedToId;
-    if (dto.dueDate !== undefined) plan.dueDate = dto.dueDate ? new Date(dto.dueDate) : (null as any as Date);
+    if (dto.dueDate !== undefined)
+      plan.dueDate = dto.dueDate ? new Date(dto.dueDate) : null;
 
     if (dto.status !== undefined) {
       plan.status = dto.status;

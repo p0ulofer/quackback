@@ -149,7 +149,7 @@ export class DependencyAnalyzerWorker {
           response.data,
           manifest.type,
         );
-        
+
         // Check if this is a real manifest response (not soft-404 and has valid content)
         const isRealManifest = await this.soft404Service.isRealManifestResponse(
           baseUrl,
@@ -157,9 +157,9 @@ export class DependencyAnalyzerWorker {
           manifest.type,
           extractedDeps,
         );
-        
+
         if (!isRealManifest) continue;
-        
+
         dependencies.push(...extractedDeps);
 
         const isSecretFile =
@@ -398,7 +398,8 @@ export class DependencyAnalyzerWorker {
     } catch (error) {
       this.logger.warn(`Header check failed: ${(error as Error).message}`);
       vulns.push({
-        title: 'Verificação de headers do servidor (dependências) não pôde ser concluída',
+        title:
+          'Verificação de headers do servidor (dependências) não pôde ser concluída',
         description: `A checagem de headers para detecção de tecnologias falhou: ${(error as Error).message}. Resultado não confiável para este item.`,
         severity: Severity.INFO,
         confidence: Confidence.HIGH,
@@ -528,7 +529,7 @@ export class DependencyAnalyzerWorker {
         if (response.status === 200) {
           // Check for soft-404 - SPAs may return 200 with the same content
           if (await this.soft404Service.isSoft404(baseUrl, response)) continue;
-          
+
           vulns.push({
             title: `Source map exposta: ${mapPath}`,
             description: `O arquivo source map ${mapPath} está acessível publicamente, expondo o código fonte.`,

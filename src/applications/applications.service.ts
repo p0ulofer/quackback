@@ -69,7 +69,10 @@ export class ApplicationsService {
 
     // Alterar a URL de uma aplicação pode direcionar scans futuros: exige
     // propriedade comprovada do novo host (ou DEMO_TARGETS), igual ao POST /scans.
-    if (updateApplicationDto.url && updateApplicationDto.url !== application.url) {
+    if (
+      updateApplicationDto.url &&
+      updateApplicationDto.url !== application.url
+    ) {
       const target = this.targetUrlService.normalize(updateApplicationDto.url);
       await this.urlSafetyService.validateTarget(target);
       await this.domainAuthorization.assertCanScan(userId, target, requesterIp);
@@ -85,7 +88,14 @@ export class ApplicationsService {
     await this.applicationRepository.remove(application);
   }
 
-  async getScannedUrls(userId: string): Promise<{ applicationId: string | null; url: string; name: string | null; scanCount: number }[]> {
+  async getScannedUrls(userId: string): Promise<
+    {
+      applicationId: string | null;
+      url: string;
+      name: string | null;
+      scanCount: number;
+    }[]
+  > {
     const result = await this.scanRepository
       .createQueryBuilder('s')
       .select('s.applicationId', 'applicationId')

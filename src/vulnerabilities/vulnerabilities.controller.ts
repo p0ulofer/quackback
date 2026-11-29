@@ -8,7 +8,12 @@ import {
   UseGuards,
   Request,
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiQuery, ApiBearerAuth } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiQuery,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { VulnerabilitiesService } from './vulnerabilities.service';
 import { Vulnerability } from './vulnerability.entity';
 import { Severity, VulnerabilityStatus, ScanModule } from '../common/enums';
@@ -22,7 +27,9 @@ export class VulnerabilitiesController {
   constructor(private readonly vulnsService: VulnerabilitiesService) {}
 
   @Get()
-  @ApiOperation({ summary: 'List all vulnerabilities for current user with optional filters' })
+  @ApiOperation({
+    summary: 'List all vulnerabilities for current user with optional filters',
+  })
   @ApiQuery({ name: 'severity', required: false, enum: Severity })
   @ApiQuery({ name: 'status', required: false, enum: VulnerabilityStatus })
   @ApiQuery({ name: 'search', required: false, type: String })
@@ -50,7 +57,10 @@ export class VulnerabilitiesController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Get vulnerability by ID' })
-  async findOne(@Param('id') id: string, @Request() req: any): Promise<Vulnerability> {
+  async findOne(
+    @Param('id') id: string,
+    @Request() req: any,
+  ): Promise<Vulnerability> {
     return this.vulnsService.findOneByUser(id, req.user.id);
   }
 

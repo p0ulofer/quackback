@@ -2,7 +2,10 @@ import { spawn, ChildProcess } from 'child_process';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
-import { ScanCancellationService, ScanCancelledError } from './scan-cancellation.service';
+import {
+  ScanCancellationService,
+  ScanCancelledError,
+} from './scan-cancellation.service';
 
 /**
  * Testes reais de morte de processos filhos (ffuf/httpx/nuclei são spawns
@@ -131,12 +134,22 @@ describe('ScanCancellationService', () => {
     await fs.writeFile(file, '{}');
 
     service.trackTempFile('scan-1', file);
-    expect(await fs.access(file).then(() => true).catch(() => false)).toBe(true);
+    expect(
+      await fs
+        .access(file)
+        .then(() => true)
+        .catch(() => false),
+    ).toBe(true);
 
     service.cancel('scan-1');
     await new Promise((r) => setTimeout(r, 100));
 
-    expect(await fs.access(file).then(() => true).catch(() => false)).toBe(false);
+    expect(
+      await fs
+        .access(file)
+        .then(() => true)
+        .catch(() => false),
+    ).toBe(false);
   });
 
   it('unregister limpa o estado do scan', () => {

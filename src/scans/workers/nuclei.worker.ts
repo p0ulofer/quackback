@@ -33,14 +33,25 @@ export class NucleiWorker {
     private readonly cancellation: ScanCancellationService,
   ) {}
 
-  async scan(targetUrl: string, scanId?: string): Promise<{ vulnerabilities: VulnerabilityFinding[]; routesTested: number }> {
+  async scan(
+    targetUrl: string,
+    scanId?: string,
+  ): Promise<{
+    vulnerabilities: VulnerabilityFinding[];
+    routesTested: number;
+  }> {
     const vulnerabilities = await this.runNuclei(targetUrl, scanId);
     return { vulnerabilities, routesTested: 0 };
   }
 
-  private async runNuclei(baseUrl: string, scanId?: string): Promise<VulnerabilityFinding[]> {
+  private async runNuclei(
+    baseUrl: string,
+    scanId?: string,
+  ): Promise<VulnerabilityFinding[]> {
     if (!this.toolRunner.isToolEnabled('TOOL_NUCLEI_ENABLED', false)) {
-      this.logger.log('Nuclei desabilitado via configuração (TOOL_NUCLEI_ENABLED=false)');
+      this.logger.log(
+        'Nuclei desabilitado via configuração (TOOL_NUCLEI_ENABLED=false)',
+      );
       return [
         {
           title: 'Nuclei desabilitado nesta execução',
@@ -70,23 +81,34 @@ export class NucleiWorker {
       ? 'exposure,misconfiguration,headers,cve,default-login,tech'
       : 'exposure,misconfiguration,headers,cve';
 
-    const concurrency = this.toolRunner.getConcurrency('NUCLEI_CONCURRENCY', 10);
+    const concurrency = this.toolRunner.getConcurrency(
+      'NUCLEI_CONCURRENCY',
+      10,
+    );
 
     const result = await this.toolRunner.run(
       {
         binary: bin,
         args: [
-          '-u', baseUrl,
+          '-u',
+          baseUrl,
           '-jsonl',
           '-silent',
           '-no-color',
-          '-severity', 'low,medium,high,critical',
-          '-tags', tags,
-          '-rate-limit', '50',
-          '-bulk-size', '20',
-          '-c', String(concurrency),
-          '-timeout', '10',
-          '-retries', '1',
+          '-severity',
+          'low,medium,high,critical',
+          '-tags',
+          tags,
+          '-rate-limit',
+          '50',
+          '-bulk-size',
+          '20',
+          '-c',
+          String(concurrency),
+          '-timeout',
+          '10',
+          '-retries',
+          '1',
           '-no-interactsh',
         ],
         timeoutMs: this.toolRunner.getTimeoutMs(
@@ -104,7 +126,9 @@ export class NucleiWorker {
     );
 
     if (result.stderr) {
-      this.logger.warn(`Nuclei stderr (últimos 500 chars): ${result.stderr.slice(-500)}`);
+      this.logger.warn(
+        `Nuclei stderr (últimos 500 chars): ${result.stderr.slice(-500)}`,
+      );
     }
 
     if (!result.available || !result.stdout) {
@@ -148,7 +172,9 @@ export class NucleiWorker {
     }
 
     if (items.length === 0) {
-      this.logger.log(`Nuclei: 0 achados relevantes após filtros (tags: ${tags})`);
+      this.logger.log(
+        `Nuclei: 0 achados relevantes após filtros (tags: ${tags})`,
+      );
       return [];
     }
 

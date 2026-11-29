@@ -6,7 +6,8 @@ describe('DomainFileVerifierService (integração HTTP local)', () => {
   const token = 'quacksec-verification=cccccccccccccccccccccccccccccccc';
   let server: Server;
   let port: number;
-  let mode: 'ok' | 'mismatch' | 'redirect-other' | 'redirect-same' | 'large' | 'slow';
+  let mode:
+    'ok' | 'mismatch' | 'redirect-other' | 'redirect-same' | 'large' | 'slow';
   let service: DomainFileVerifierService;
 
   beforeAll(async () => {
@@ -25,7 +26,9 @@ describe('DomainFileVerifierService (integração HTTP local)', () => {
           res.end();
           return;
         case 'redirect-same':
-          res.writeHead(302, { Location: '/.well-known/quacksec-verification.txt' });
+          res.writeHead(302, {
+            Location: '/.well-known/quacksec-verification.txt',
+          });
           res.end();
           return;
         case 'large':
@@ -47,9 +50,9 @@ describe('DomainFileVerifierService (integração HTTP local)', () => {
     port = (server.address() as AddressInfo).port;
 
     service = new DomainFileVerifierService({
-      resolveSafeAddresses: jest.fn().mockResolvedValue([
-        { address: '127.0.0.1', family: 4 },
-      ]),
+      resolveSafeAddresses: jest
+        .fn()
+        .mockResolvedValue([{ address: '127.0.0.1', family: 4 }]),
     } as any);
     // Produção usa 443/80; no teste apontamos para o servidor local efêmero.
     (service as any).ports = { 'https:': 1, 'http:': port };
@@ -97,14 +100,10 @@ describe('DomainFileVerifierService (integração HTTP local)', () => {
     expect(result.error).toContain('4 KB');
   });
 
-  it(
-    'falha por timeout curto (5s) em servidor lento',
-    async () => {
-      mode = 'slow';
-      const result = await service.verify('verify.test', token);
-      expect(result.verified).toBe(false);
-      expect(result.error?.toLowerCase()).toContain('timeout');
-    },
-    15_000,
-  );
+  it('falha por timeout curto (5s) em servidor lento', async () => {
+    mode = 'slow';
+    const result = await service.verify('verify.test', token);
+    expect(result.verified).toBe(false);
+    expect(result.error?.toLowerCase()).toContain('timeout');
+  }, 15_000);
 });

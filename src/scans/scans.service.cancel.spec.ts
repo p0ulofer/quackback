@@ -1,4 +1,8 @@
-import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { ScansService } from './scans.service';
 import { ScanStatus } from '../common/enums';
 import { TargetUrlService } from '../common/security/target-url.service';
@@ -62,7 +66,9 @@ describe('ScansService.cancel', () => {
   });
 
   it('cancela scan PENDING: transiciona para CANCELLED e remove o job da fila', async () => {
-    repository.findOne.mockResolvedValueOnce(scanRow({ status: ScanStatus.PENDING }));
+    repository.findOne.mockResolvedValueOnce(
+      scanRow({ status: ScanStatus.PENDING }),
+    );
     repository.findOne.mockResolvedValueOnce(
       scanRow({ status: ScanStatus.CANCELLED }),
     );
@@ -80,7 +86,9 @@ describe('ScansService.cancel', () => {
   });
 
   it('cancela scan RUNNING: marca CANCELLING e sinaliza o cancelamento', async () => {
-    repository.findOne.mockResolvedValueOnce(scanRow({ status: ScanStatus.RUNNING }));
+    repository.findOne.mockResolvedValueOnce(
+      scanRow({ status: ScanStatus.RUNNING }),
+    );
     repository.findOne.mockResolvedValueOnce(
       scanRow({ status: ScanStatus.CANCELLING }),
     );
@@ -225,7 +233,9 @@ describe('ScansService.cancel', () => {
 
   it('corrida: worker concluiu entre a leitura e o cancel -> 409 (nunca CANCELLED)', async () => {
     // lê RUNNING, a transição não casa (worker completou), releitura mostra COMPLETED
-    repository.findOne.mockResolvedValueOnce(scanRow({ status: ScanStatus.RUNNING }));
+    repository.findOne.mockResolvedValueOnce(
+      scanRow({ status: ScanStatus.RUNNING }),
+    );
     repository.findOne.mockResolvedValueOnce(
       scanRow({ status: ScanStatus.COMPLETED }),
     );
@@ -295,10 +305,9 @@ describe('ScansService.transições atômicas', () => {
     const qb = repository.createQueryBuilder();
     expect(qb.update).toHaveBeenCalled();
     expect(qb.where).toHaveBeenCalledWith('id = :id', { id: 'scan-1' });
-    expect(qb.andWhere).toHaveBeenCalledWith(
-      'status IN (:...fromStatuses)',
-      { fromStatuses: [ScanStatus.RUNNING] },
-    );
+    expect(qb.andWhere).toHaveBeenCalledWith('status IN (:...fromStatuses)', {
+      fromStatuses: [ScanStatus.RUNNING],
+    });
     expect(changed).toBe(true);
   });
 

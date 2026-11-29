@@ -47,7 +47,11 @@ describe('DomainsService', () => {
       findOne: jest.fn(),
       find: jest.fn().mockResolvedValue([]),
       count: jest.fn().mockResolvedValue(0),
-      create: jest.fn((value) => ({ ...value, createdAt: now, updatedAt: now })),
+      create: jest.fn((value) => ({
+        ...value,
+        createdAt: now,
+        updatedAt: now,
+      })),
       save: jest.fn(async (value) => value),
       remove: jest.fn(),
     };
@@ -73,9 +77,7 @@ describe('DomainsService', () => {
 
     const result = await service.create('user-1', { hostname: 'example.com' });
 
-    expect(result.token).toMatch(
-      /^quacksec-verification=[0-9a-f]{32}$/,
-    );
+    expect(result.token).toMatch(/^quacksec-verification=[0-9a-f]{32}$/);
     expect(result.status).toBe(DomainVerificationStatus.PENDING);
     expect(result.instructions.dns?.name).toBe(
       '_quacksec-challenge.example.com',
@@ -84,7 +86,9 @@ describe('DomainsService', () => {
     expect(result.instructions.file.path).toBe(
       '/.well-known/quacksec-verification.txt',
     );
-    expect(repository.count).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
+    expect(repository.count).toHaveBeenCalledWith({
+      where: { userId: 'user-1' },
+    });
   });
 
   it('rejeita host inválido (IP literal)', async () => {
@@ -115,11 +119,9 @@ describe('DomainsService', () => {
     repository.findOne.mockResolvedValue(null);
 
     await expect(
-      service.verify(
-        'domain-1',
-        'user-2',
-        { method: DomainVerificationMethod.FILE },
-      ),
+      service.verify('domain-1', 'user-2', {
+        method: DomainVerificationMethod.FILE,
+      }),
     ).rejects.toBeInstanceOf(NotFoundException);
 
     expect(repository.findOne).toHaveBeenCalledWith({
@@ -155,11 +157,9 @@ describe('DomainsService', () => {
     );
 
     await expect(
-      service.verify(
-        'domain-1',
-        'user-1',
-        { method: DomainVerificationMethod.DNS },
-      ),
+      service.verify('domain-1', 'user-1', {
+        method: DomainVerificationMethod.DNS,
+      }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(verification.verify).not.toHaveBeenCalled();
   });
@@ -169,11 +169,9 @@ describe('DomainsService', () => {
     repository.findOne.mockResolvedValue(domain);
     verification.verify.mockResolvedValue({ verified: true });
 
-    const result = await service.verify(
-      'domain-1',
-      'user-1',
-      { method: DomainVerificationMethod.FILE },
-    );
+    const result = await service.verify('domain-1', 'user-1', {
+      method: DomainVerificationMethod.FILE,
+    });
 
     expect(verification.verify).toHaveBeenCalledWith(
       expect.objectContaining({ hostname: 'myapp.onrender.com' }),
@@ -189,11 +187,9 @@ describe('DomainsService', () => {
     );
 
     await expect(
-      service.verify(
-        'domain-1',
-        'user-1',
-        { method: DomainVerificationMethod.FILE },
-      ),
+      service.verify('domain-1', 'user-1', {
+        method: DomainVerificationMethod.FILE,
+      }),
     ).rejects.toMatchObject({ status: 429 });
   });
 
@@ -246,7 +242,7 @@ describe('DomainsService', () => {
 
     expect(domain.status).toBe(DomainVerificationStatus.VERIFIED);
     expect(domain.failureCount).toBe(0);
-    expect(domain.expiresAt!.getTime()).toBeGreaterThan(
+    expect(domain.expiresAt.getTime()).toBeGreaterThan(
       Date.now() + 20 * 86_400_000,
     );
   });

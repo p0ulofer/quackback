@@ -40,7 +40,7 @@ describe('ChangePasswordDto', () => {
   it('deve falhar se os campos não forem strings', async () => {
     const dto = plainToInstance(ChangePasswordDto, {
       currentPassword: 123456, // Número em vez de string
-      newPassword: true,     // Booleano em vez de string
+      newPassword: true, // Booleano em vez de string
     });
 
     const errors = await validate(dto);

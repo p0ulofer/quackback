@@ -26,7 +26,12 @@ import { DomainAuthorizationService } from '../domains/domain-authorization.serv
 /** Motivo de falha quando a execução de um scan RUNNING é perdida. */
 const INTERRUPTED_MESSAGE = 'Interrompido por reinício do servidor';
 /** Tipos de job do BullMQ considerados "fila viva" para um scan. */
-const QUEUE_JOB_STATES = ['waiting', 'delayed', 'prioritized', 'active'] as const;
+const QUEUE_JOB_STATES = [
+  'waiting',
+  'delayed',
+  'prioritized',
+  'active',
+] as const;
 
 @Injectable()
 export class ScansService implements OnModuleInit {
@@ -98,16 +103,12 @@ export class ScansService implements OnModuleInit {
     // Propriedade comprovada (ou DEMO_TARGETS). A proteção SSRF acima continua
     // obrigatória e independente desta autorização. ForbiddenException (403)
     // propaga sem ser convertida em 400.
-    await this.domainAuthorization.assertCanScan(
-      userId,
-      target,
-      requesterIp,
-    );
+    await this.domainAuthorization.assertCanScan(userId, target, requesterIp);
 
     const scan = new Scan();
     scan.targetUrl = target.href;
     scan.userId = userId;
-    scan.applicationId = createScanDto.applicationId ?? null as any;
+    scan.applicationId = createScanDto.applicationId ?? (null as any);
     scan.modules = createScanDto.modules || [
       ScanModule.API_SCANNER,
       ScanModule.DEPENDENCY_ANALYZER,
@@ -119,7 +120,11 @@ export class ScansService implements OnModuleInit {
 
     // attempts: 1 — um scan que derruba o container não pode ser reprocessado
     // indefinidamente; stalled é tratado no processor (ver ScanProcessor).
-    await this.scanQueue.add('run-scan', this.scanJobData(savedScan), this.scanJobOptions());
+    await this.scanQueue.add(
+      'run-scan',
+      this.scanJobData(savedScan),
+      this.scanJobOptions(),
+    );
 
     return savedScan;
   }
@@ -332,8 +337,7 @@ export class ScansService implements OnModuleInit {
             // (SIGTERM -> SIGKILL) rastreados pelo tool-runner.
             this.cancellation.cancel(id);
             return {
-              message:
-                'Cancelamento solicitado — processos em encerramento.',
+              message: 'Cancelamento solicitado — processos em encerramento.',
               scan: await this.requireScan(id),
             };
           }

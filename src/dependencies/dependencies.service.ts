@@ -24,7 +24,10 @@ export class DependenciesService {
     });
   }
 
-  async findByScanIdForUser(scanId: string, userId: string): Promise<Dependency[]> {
+  async findByScanIdForUser(
+    scanId: string,
+    userId: string,
+  ): Promise<Dependency[]> {
     const scan = await this.scanRepository.findOne({ where: { id: scanId } });
 
     if (!scan) {

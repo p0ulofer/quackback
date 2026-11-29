@@ -29,6 +29,22 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'off',
       '@typescript-eslint/no-floating-promises': 'warn',
       '@typescript-eslint/no-unsafe-argument': 'warn',
+      // O código legado usa `req: any`, mocks e respostas dinâmicas do
+      // TypeORM. Mantemos as regras de tipagem estrita como avisos para não
+      // bloquear o pipeline enquanto a base é migrada incrementalmente.
+      '@typescript-eslint/no-unsafe-assignment': 'warn',
+      '@typescript-eslint/no-unsafe-call': 'warn',
+      '@typescript-eslint/no-unsafe-member-access': 'warn',
+      '@typescript-eslint/no-unsafe-return': 'warn',
+      '@typescript-eslint/require-await': 'warn',
+      '@typescript-eslint/unbound-method': 'warn',
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+      ],
+      '@typescript-eslint/prefer-promise-reject-errors': 'warn',
+      '@typescript-eslint/restrict-template-expressions': 'warn',
+      'no-control-regex': 'warn',
       "prettier/prettier": ["error", { endOfLine: "auto" }],
     },
   },

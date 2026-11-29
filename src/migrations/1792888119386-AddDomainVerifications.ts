@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class AddDomainVerifications1792888119386
-  implements MigrationInterface
-{
+export class AddDomainVerifications1792888119386 implements MigrationInterface {
   name = 'AddDomainVerifications1792888119386';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

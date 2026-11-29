@@ -8,7 +8,12 @@ export interface VerificationResult {
 }
 
 /** Códigos de DNS que significam "não há registro" (não são falha de rede). */
-const NO_RECORD_CODES = new Set(['ENODATA', 'ENOTFOUND', 'ENOTIMP', 'NXDOMAIN']);
+const NO_RECORD_CODES = new Set([
+  'ENODATA',
+  'ENOTFOUND',
+  'ENOTIMP',
+  'NXDOMAIN',
+]);
 
 @Injectable()
 export class DomainDnsVerifierService {

@@ -20,8 +20,9 @@ export class Soft404Service {
     response: AxiosResponse,
     contentType?: string,
   ): Promise<boolean> {
-    const responseContentType = contentType || String(response.headers['content-type'] || '');
-    
+    const responseContentType =
+      contentType || String(response.headers['content-type'] || '');
+
     // Only check HTML responses for soft-404
     if (!responseContentType.includes('text/html')) {
       return false;
@@ -82,13 +83,15 @@ export class Soft404Service {
     try {
       const json = JSON.parse(body);
       // Valid npm manifest must have dependencies or devDependencies
-      const hasDeps = json.dependencies && Object.keys(json.dependencies).length > 0;
-      const hasDevDeps = json.devDependencies && Object.keys(json.devDependencies).length > 0;
+      const hasDeps =
+        json.dependencies && Object.keys(json.dependencies).length > 0;
+      const hasDevDeps =
+        json.devDependencies && Object.keys(json.devDependencies).length > 0;
       const hasScripts = json.scripts && Object.keys(json.scripts).length > 0;
-      
+
       // If we extracted deps, it's valid
       if (depCount > 0) return true;
-      
+
       // If it's a valid package.json structure but no deps, it's still a real manifest
       return hasDeps || hasDevDeps || hasScripts || json.name || json.version;
     } catch {
@@ -100,8 +103,9 @@ export class Soft404Service {
     try {
       const json = JSON.parse(body);
       const hasRequire = json.require && Object.keys(json.require).length > 0;
-      const hasRequireDev = json['require-dev'] && Object.keys(json['require-dev']).length > 0;
-      
+      const hasRequireDev =
+        json['require-dev'] && Object.keys(json['require-dev']).length > 0;
+
       if (depCount > 0) return true;
       return hasRequire || hasRequireDev || json.name || json.description;
     } catch {
@@ -111,18 +115,20 @@ export class Soft404Service {
 
   private isValidPythonManifest(body: string, depCount: number): boolean {
     // requirements.txt format: package>=version
-    const lines = body.split('\n').filter(line => line.trim() && !line.startsWith('#'));
-    const validLines = lines.filter(line => /^[A-Za-z0-9_.-]+/.test(line));
-    
+    const lines = body
+      .split('\n')
+      .filter((line) => line.trim() && !line.startsWith('#'));
+    const validLines = lines.filter((line) => /^[A-Za-z0-9_.-]+/.test(line));
+
     if (depCount > 0) return true;
     return validLines.length > 0;
   }
 
   private isValidGoManifest(body: string, depCount: number): boolean {
     // go.sum format: module version
-    const lines = body.split('\n').filter(line => line.trim());
-    const validLines = lines.filter(line => /^[^\s]+\s+v?[\d.]+/.test(line));
-    
+    const lines = body.split('\n').filter((line) => line.trim());
+    const validLines = lines.filter((line) => /^[^\s]+\s+v?[\d.]+/.test(line));
+
     if (depCount > 0) return true;
     return validLines.length > 0;
   }
@@ -131,7 +137,7 @@ export class Soft404Service {
     // Gemfile.lock format
     const hasSpecs = body.includes('specs:');
     const hasDependencies = body.includes('DEPENDENCIES');
-    
+
     if (depCount > 0) return true;
     return hasSpecs || hasDependencies;
   }
@@ -139,11 +145,13 @@ export class Soft404Service {
   private isValidConfigFile(body: string, type: string): boolean {
     if (type === 'env') {
       // .env format: KEY=VALUE
-      const lines = body.split('\n').filter(line => line.trim() && !line.startsWith('#'));
-      const validLines = lines.filter(line => /^[A-Z_]+=.+/.test(line));
+      const lines = body
+        .split('\n')
+        .filter((line) => line.trim() && !line.startsWith('#'));
+      const validLines = lines.filter((line) => /^[A-Z_]+=.+/.test(line));
       return validLines.length > 0;
     }
-    
+
     if (type === 'config') {
       // Try JSON
       try {
@@ -154,7 +162,7 @@ export class Soft404Service {
         return body.includes(':') && body.split('\n').length > 1;
       }
     }
-    
+
     return false;
   }
 
@@ -186,7 +194,7 @@ export class Soft404Service {
     } catch {
       // No accessible homepage
     }
-    
+
     this.homepageBodyCache.set(baseUrl, body);
     return body;
   }

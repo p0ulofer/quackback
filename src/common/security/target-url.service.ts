@@ -108,7 +108,7 @@ export class TargetUrlService {
       url: parsed,
       href: parsed.href,
       hostname,
-      protocol: parsed.protocol as 'http:' | 'https:',
+      protocol: parsed.protocol,
       port: parsed.port,
     };
   }
@@ -136,8 +136,7 @@ export class TargetUrlService {
 
   private extractAuthority(withScheme: string): string {
     const separator = withScheme.indexOf('://');
-    const rest =
-      separator >= 0 ? withScheme.slice(separator + 3) : withScheme;
+    const rest = separator >= 0 ? withScheme.slice(separator + 3) : withScheme;
     return rest.split(/[/?#]/, 1)[0] ?? '';
   }
 

@@ -85,10 +85,9 @@ describe('ScansService.reconcileOrphanScans', () => {
         completedAt: expect.any(Date),
       }),
     );
-    expect(qb.andWhere).toHaveBeenCalledWith(
-      'status IN (:...fromStatuses)',
-      { fromStatuses: [ScanStatus.RUNNING] },
-    );
+    expect(qb.andWhere).toHaveBeenCalledWith('status IN (:...fromStatuses)', {
+      fromStatuses: [ScanStatus.RUNNING],
+    });
     expect(queue.add).not.toHaveBeenCalled();
   });
 
@@ -105,16 +104,13 @@ describe('ScansService.reconcileOrphanScans', () => {
         completedAt: expect.any(Date),
       }),
     );
-    expect(qb.andWhere).toHaveBeenCalledWith(
-      'status IN (:...fromStatuses)',
-      {
-        fromStatuses: [
-          ScanStatus.CANCELLING,
-          ScanStatus.RUNNING,
-          ScanStatus.PENDING,
-        ],
-      },
-    );
+    expect(qb.andWhere).toHaveBeenCalledWith('status IN (:...fromStatuses)', {
+      fromStatuses: [
+        ScanStatus.CANCELLING,
+        ScanStatus.RUNNING,
+        ScanStatus.PENDING,
+      ],
+    });
   });
 
   it('PENDING sem job -> reenfileirado (sem alterar o status)', async () => {
@@ -149,10 +145,9 @@ describe('ScansService.reconcileOrphanScans', () => {
         errorMessage: expect.stringContaining('Não foi possível reenfileirar'),
       }),
     );
-    expect(qb.andWhere).toHaveBeenCalledWith(
-      'status IN (:...fromStatuses)',
-      { fromStatuses: [ScanStatus.PENDING] },
-    );
+    expect(qb.andWhere).toHaveBeenCalledWith('status IN (:...fromStatuses)', {
+      fromStatuses: [ScanStatus.PENDING],
+    });
   });
 
   it('scan recém-iniciado (dentro da tolerância) não é tocado', async () => {
@@ -220,7 +215,11 @@ describe('ScansService.reconcileOrphanScans', () => {
 
 describe('ScansService reconciliação agendada', () => {
   let service: ScansService;
-  let repository: { find: jest.Mock; findOne: jest.Mock; createQueryBuilder: jest.Mock };
+  let repository: {
+    find: jest.Mock;
+    findOne: jest.Mock;
+    createQueryBuilder: jest.Mock;
+  };
 
   beforeEach(() => {
     jest.useFakeTimers();
@@ -240,7 +239,10 @@ describe('ScansService reconciliação agendada', () => {
       { getJobs: jest.fn().mockResolvedValue([]), add: jest.fn() } as any,
       {} as any,
       new TargetUrlService(),
-      { cancel: jest.fn(), isExecuting: jest.fn().mockReturnValue(false) } as any,
+      {
+        cancel: jest.fn(),
+        isExecuting: jest.fn().mockReturnValue(false),
+      } as any,
       { get: jest.fn() } as any, // padrão: a cada 5 min
       { assertCanScan: jest.fn() } as any,
     );

@@ -1,7 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import {
-  DomainVerificationMethod,
-} from './domain-verification.enums';
+import { DomainVerificationMethod } from './domain-verification.enums';
 import { NormalizedDomainHost } from './domain-host.service';
 import {
   DomainDnsVerifierService,

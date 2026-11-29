@@ -25,7 +25,10 @@ export class ApplicationsController {
 
   @Post()
   @ApiOperation({ summary: 'Create a new application' })
-  async create(@Request() req: any, @Body() createApplicationDto: CreateApplicationDto) {
+  async create(
+    @Request() req: any,
+    @Body() createApplicationDto: CreateApplicationDto,
+  ) {
     return this.applicationsService.create(req.user.id, createApplicationDto);
   }
 

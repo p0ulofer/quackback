@@ -33,21 +33,18 @@ describe('UrlSafetyService — IPs proibidos e DNS rebinding', () => {
     '169.254.169.254',
   ];
 
-  it.each(forbiddenLiterals)(
-    'rejeita host proibido %s',
-    async (host) => {
-      if (host.includes('localhost')) {
-        lookupMock.mockResolvedValue([
-          { address: '127.0.0.1', family: 4 },
-        ] as any);
-      }
-      const service = build();
-      const target = targetUrls.normalize(host);
-      await expect(service.validateTarget(target)).rejects.toBeInstanceOf(
-        UrlValidationError,
-      );
-    },
-  );
+  it.each(forbiddenLiterals)('rejeita host proibido %s', async (host) => {
+    if (host.includes('localhost')) {
+      lookupMock.mockResolvedValue([
+        { address: '127.0.0.1', family: 4 },
+      ] as any);
+    }
+    const service = build();
+    const target = targetUrls.normalize(host);
+    await expect(service.validateTarget(target)).rejects.toBeInstanceOf(
+      UrlValidationError,
+    );
+  });
 
   it('rejeita metadata.google.internal quando resolve para IP interno', async () => {
     lookupMock.mockResolvedValue([

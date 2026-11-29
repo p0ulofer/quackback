@@ -39,7 +39,9 @@ describe('ScansService.create — autorização de domínio', () => {
 
   it('scan em domínio não verificado → 403 e job não é enfileirado', async () => {
     domainAuthorization.assertCanScan.mockRejectedValue(
-      new ForbiddenException('O host "nao-verificado.example.com" não está autorizado.'),
+      new ForbiddenException(
+        'O host "nao-verificado.example.com" não está autorizado.',
+      ),
     );
 
     await expect(
@@ -100,10 +102,9 @@ describe('ScansService.create — autorização de domínio', () => {
 
   it('rejeita ambiguidade de parsing antes de autorizar', async () => {
     await expect(
-      service.create(
-        'user-1',
-        { targetUrl: 'https://evil.com%2everificado.com' },
-      ),
+      service.create('user-1', {
+        targetUrl: 'https://evil.com%2everificado.com',
+      }),
     ).rejects.toThrow('percent-encoding');
 
     expect(domainAuthorization.assertCanScan).not.toHaveBeenCalled();

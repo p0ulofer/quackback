@@ -16,10 +16,7 @@ import {
   DomainVerificationStatus,
 } from './domain-verification.enums';
 import { DomainVerification } from './domain-verification.entity';
-import {
-  DomainHostService,
-  NormalizedDomainHost,
-} from './domain-host.service';
+import { DomainHostService, NormalizedDomainHost } from './domain-host.service';
 import { DomainVerificationService } from './domain-verification.service';
 import { CreateDomainDto } from './dto/create-domain.dto';
 import { VerifyDomainDto } from './dto/verify-domain.dto';
@@ -196,10 +193,7 @@ export class DomainsService {
     }
 
     const host = this.normalizeStored(domain);
-    if (
-      dto.method === DomainVerificationMethod.DNS &&
-      host.isPrivateSuffix
-    ) {
+    if (dto.method === DomainVerificationMethod.DNS && host.isPrivateSuffix) {
       throw new BadRequestException(
         'Sufixos privados (ex.: vercel.app/onrender.com) só podem ser verificados por arquivo.',
       );
@@ -209,7 +203,11 @@ export class DomainsService {
     domain.lastCheckedAt = now;
     await this.domainRepository.save(domain);
 
-    const result = await this.verification.verify(host, dto.method, domain.token);
+    const result = await this.verification.verify(
+      host,
+      dto.method,
+      domain.token,
+    );
 
     if (result.verified) {
       domain.status = DomainVerificationStatus.VERIFIED;
@@ -225,16 +223,11 @@ export class DomainsService {
     }
 
     const saved = await this.domainRepository.save(domain);
-    this.logEvent(
-      'domain.verification',
-      saved,
-      audit,
-      {
-        method: dto.method,
-        result: result.verified ? 'verified' : 'failed',
-        error: saved.lastError ?? undefined,
-      },
-    );
+    this.logEvent('domain.verification', saved, audit, {
+      method: dto.method,
+      result: result.verified ? 'verified' : 'failed',
+      error: saved.lastError ?? undefined,
+    });
     return this.toResponse(saved);
   }
 
@@ -271,7 +264,11 @@ export class DomainsService {
 
     let result;
     try {
-      result = await this.verification.verify(host, domain.method, domain.token);
+      result = await this.verification.verify(
+        host,
+        domain.method,
+        domain.token,
+      );
     } catch (error) {
       result = {
         verified: false,
@@ -290,7 +287,12 @@ export class DomainsService {
       domain.lastError = null;
       domain.failureCount = 0;
       await this.domainRepository.save(domain);
-      this.logEvent('domain.reverification', domain, {}, { result: 'verified' });
+      this.logEvent(
+        'domain.reverification',
+        domain,
+        {},
+        { result: 'verified' },
+      );
       return;
     }
 
@@ -303,12 +305,17 @@ export class DomainsService {
       domain.status = DomainVerificationStatus.EXPIRED;
     }
     await this.domainRepository.save(domain);
-    this.logEvent('domain.reverification', domain, {}, {
-      result: 'failed',
-      failureCount: domain.failureCount,
-      status: domain.status,
-      error: domain.lastError ?? undefined,
-    });
+    this.logEvent(
+      'domain.reverification',
+      domain,
+      {},
+      {
+        result: 'failed',
+        failureCount: domain.failureCount,
+        status: domain.status,
+        error: domain.lastError ?? undefined,
+      },
+    );
   }
 
   /** Marca como EXPIRED pendências que nunca foram concluídas. */
@@ -388,12 +395,10 @@ export class DomainsService {
             name: `_quacksec-challenge.${host.hostname}`,
             value: token,
             apexName:
-              host.registrableDomain &&
-              host.registrableDomain !== host.hostname
+              host.registrableDomain && host.registrableDomain !== host.hostname
                 ? `_quacksec-challenge.${host.registrableDomain}`
                 : null,
-            note:
-              'O TXT no apex também é aceito e cobre os subdomínios do domínio verificado.',
+            note: 'O TXT no apex também é aceito e cobre os subdomínios do domínio verificado.',
           },
       file: {
         path: VERIFICATION_FILE_PATH,

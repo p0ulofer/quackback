@@ -26,7 +26,9 @@ export class RemediationPlansController {
   constructor(private readonly plansService: RemediationPlansService) {}
 
   @Post()
-  @ApiOperation({ summary: 'Create a remediation plan with selected vulnerabilities' })
+  @ApiOperation({
+    summary: 'Create a remediation plan with selected vulnerabilities',
+  })
   async create(@Request() req: any, @Body() dto: CreateRemediationPlanDto) {
     return this.plansService.create(req.user.id, dto);
   }

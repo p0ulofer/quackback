@@ -25,14 +25,20 @@ export class Scan {
   @Column({ type: 'uuid', nullable: true })
   userId: string;
 
-  @ManyToOne(() => User, (user) => user.scans, { onDelete: 'CASCADE', nullable: true })
+  @ManyToOne(() => User, (user) => user.scans, {
+    onDelete: 'CASCADE',
+    nullable: true,
+  })
   @JoinColumn({ name: 'userId' })
   user: User;
 
   @Column({ type: 'uuid', nullable: true })
   applicationId: string;
 
-  @ManyToOne(() => Application, (app) => app.scans, { onDelete: 'SET NULL', nullable: true })
+  @ManyToOne(() => Application, (app) => app.scans, {
+    onDelete: 'SET NULL',
+    nullable: true,
+  })
   @JoinColumn({ name: 'applicationId' })
   application: Application;
 
