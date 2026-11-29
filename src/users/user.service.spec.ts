@@ -4,6 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { User } from './user.entity';
 import {
   ConflictException,
+  ForbiddenException,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -201,6 +202,50 @@ describe('UsersService', () => {
         UnauthorizedException,
       );
       expect(mockUserRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('bloqueia a troca de e-mail quando a conta já está verificada', async () => {
+      const usuarioExistente = {
+        id: '1',
+        name: 'João',
+        email: 'joao@gmail.com',
+        emailVerifiedAt: new Date(),
+        passwordHash: 'hash_valido',
+      };
+      const dtoUpdate = { email: 'outro@gmail.com', password: 'senha-certa' };
+
+      mockUserRepository.findOne.mockResolvedValueOnce(usuarioExistente);
+      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+
+      await expect(service.update('1', dtoUpdate)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(mockUserRepository.save).not.toHaveBeenCalled();
+      expect(mockEmailVerification.requestEmailChange).not.toHaveBeenCalled();
+    });
+
+    it('permite a troca de e-mail antes da verificação (recuperação de typo)', async () => {
+      const usuarioExistente = {
+        id: '1',
+        name: 'João',
+        email: 'joaozinho@gmail.com',
+        emailVerifiedAt: null,
+        passwordHash: 'hash_valido',
+      };
+      const dtoUpdate = { email: 'joao@gmail.com', password: 'senha-certa' };
+
+      mockUserRepository.findOne.mockResolvedValueOnce(usuarioExistente);
+      mockUserRepository.findOne.mockResolvedValueOnce(null);
+      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+      mockUserRepository.save.mockImplementation(async (user) => user);
+
+      const result = await service.update('1', dtoUpdate);
+
+      expect(result.pendingEmail).toBe('joao@gmail.com');
+      expect(mockEmailVerification.assertRegistrationEmail).toHaveBeenCalledWith(
+        'joao@gmail.com',
+      );
+      expect(mockEmailVerification.requestEmailChange).toHaveBeenCalled();
     });
   });
 
