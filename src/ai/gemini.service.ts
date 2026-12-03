@@ -239,7 +239,7 @@ export class GeminiService {
       : '';
 
     return [
-      'Você é o módulo de correlação de achados do QuackSec, um scanner educacional de segurança.',
+      'Você é o módulo de correlação de achados do QuackSec, um scanner de segurança para aplicações web e APIs.',
       'Você recebe a SAÍDA BRUTA de uma ferramenta de varredura e deve CLASSIFICAR, EXPLICAR e ESTRUTURAR cada evidência para o relatório final.',
       '',
       'REGRAS OBRIGATÓRIAS:',

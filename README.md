@@ -34,7 +34,7 @@ O **Quackback** é o motor central de API e orquestração de segurança do **Qu
   - Ciclo de vida completo: *Open*, *In Progress*, *Resolved*, *False Positive*, *Risk Accepted*.
   - Auditoria e histórico imutável de alterações (`VulnerabilityHistory`).
 - **🤖 Inteligência Artificial para Remediação (`AiModule`)**:
-  - Integração com LLMs para explicação técnica didática e geração automatizada de patches de correção (*Auto-Fix Snippets*).
+  - Integração com LLMs para classificação de achados e geração de patches de correção assistida (*Auto-Fix Snippets*).
 - **📦 Análise de Composição / Dependências (`DependenciesModule`)**:
   - Mapeamento da árvore de bibliotecas e vinculação com CVEs conhecidos.
 - **🔔 Notificações e Webhooks (`NotificationsModule`)**:
