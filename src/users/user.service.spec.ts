@@ -242,9 +242,9 @@ describe('UsersService', () => {
       const result = await service.update('1', dtoUpdate);
 
       expect(result.pendingEmail).toBe('joao@gmail.com');
-      expect(mockEmailVerification.assertRegistrationEmail).toHaveBeenCalledWith(
-        'joao@gmail.com',
-      );
+      expect(
+        mockEmailVerification.assertRegistrationEmail,
+      ).toHaveBeenCalledWith('joao@gmail.com');
       expect(mockEmailVerification.requestEmailChange).toHaveBeenCalled();
     });
   });

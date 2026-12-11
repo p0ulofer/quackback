@@ -92,7 +92,10 @@ export class UsersService {
         // Depois da verificação o endereço é a identidade da conta: não pode
         // ser trocado pelo próprio usuário. Antes da verificação a troca é a
         // saída para quem digitou o e-mail errado e não recebeu o código.
-        if (user.emailVerifiedAt !== null && user.emailVerifiedAt !== undefined) {
+        if (
+          user.emailVerifiedAt !== null &&
+          user.emailVerifiedAt !== undefined
+        ) {
           throw new ForbiddenException(
             'Não é possível alterar o e-mail após a verificação da conta.',
           );
