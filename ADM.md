@@ -1,5 +1,10 @@
 # QuackSec — Backend Core API (`quackback`)
 
+> **Documento histórico.** Este arquivo registra o estado anterior à entrega final
+> (quando ainda não havia Nginx próprio, Compose de produção nem Prometheus/Grafana).
+> A fonte atual é o [`README.md`](README.md), com as 17 seções e a stack completa.
+> Mantido para preservar o histórico de decisões e problemas reais.
+
 > **Versão / Estado documentado:** baseline atual do repositório (`main` / `ci/github-actions-pipeline`, referente à **API v1.0** no Swagger; ainda não há tag Git `v1.0` publicada no repositório).  
 > Este documento adapta os requisitos do guia de entrega para refletir **fielmente o estado atual** do projeto.
 
