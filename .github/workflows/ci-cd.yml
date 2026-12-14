@@ -75,7 +75,47 @@ jobs:
           NEXT_PUBLIC_API_URL: /api
         run: npm run build
 
-  # 3. Build das duas imagens; publica no GHCR apenas na main
+  # 3. Valida a sintaxe e a interpolação de todos os arquivos Compose
+  validate-compose:
+    name: Validação dos arquivos Compose
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Validar overlays (base, dev, prod, monitoring, CI)
+        run: |
+          set -euo pipefail
+
+          validate() {
+            echo "==> docker compose $* config --quiet"
+            docker compose "$@" config --quiet
+          }
+
+          validate -f compose.yaml
+          validate -f compose.yaml -f compose.dev.yaml
+          validate -f compose.yaml -f compose.monitoring.yaml
+          validate -f compose.yaml -f compose.ci.yaml
+          validate -f compose.yaml -f compose.monitoring.yaml -f compose.dev.yaml
+          validate -f compose.yaml -f compose.monitoring.yaml -f compose.ci.yaml
+
+          # Produção exige segredos; usa valores fictícios só para validar o arquivo.
+          DATABASE_URL=postgresql://u:p@postgres:5432/db \
+          JWT_SECRET=validate-secret \
+          JWT_REFRESH_SECRET=validate-refresh \
+          BREVO_API_KEY=validate-brevo \
+          EMAIL_FROM_ADDRESS=ci@example.com \
+          EMAIL_FROM_NAME=QuackSec \
+          EMAIL_VERIFICATION_HASH_SECRET=validate-hash \
+          FRONTEND_URL=http://localhost \
+          CORS_ORIGIN=http://localhost \
+          APP_URL=http://localhost \
+            validate -f compose.yaml -f compose.monitoring.yaml -f compose.prod.yaml
+
+          echo "Todos os arquivos Compose são válidos."
+
+  # 4. Build das duas imagens; publica no GHCR apenas na main
   build:
     name: Build e push das imagens (GHCR)
     if: ${{ !startsWith(github.ref, 'refs/tags/') }}
@@ -137,7 +177,7 @@ jobs:
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
 
-  # 4. Integração real: Compose completo + Postgres/Redis + seed + CRUD via API
+  # 5. Integração real: Compose completo + Postgres/Redis + seed + CRUD via API
   integration:
     name: Teste de integração (Compose)
     needs: build
@@ -260,7 +300,7 @@ jobs:
         if: always()
         run: docker compose -f compose.yaml -f compose.ci.yaml down -v
 
-  # 5. Promove :latest e dispara os deploys (somente main)
+  # 6. Promove :latest e dispara os deploys (somente main)
   deploy:
     name: Deploy (main)
     needs: [build, integration]
@@ -309,7 +349,7 @@ jobs:
           fi
           curl -fsS -X POST "$VERCEL_DEPLOY_HOOK_URL"
 
-  # 6. Smoke test pós-deploy na URL pública
+  # 7. Smoke test pós-deploy na URL pública
   post-deploy-test:
     name: Teste pós-deploy (HTTPS)
     needs: deploy
@@ -397,7 +437,7 @@ jobs:
 
           echo "Pós-deploy validado com sucesso."
 
-  # 7. Release do GitHub quando uma tag v* é enviada
+  # 8. Release do GitHub quando uma tag v* é enviada
   release:
     name: GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
