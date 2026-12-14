@@ -6,7 +6,9 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 const nextConfig: NextConfig = {
   // Gera um servidor Node autocontido em .next/standalone, ideal para a
   // imagem final enxuta (sem node_modules completo e sem código-fonte).
-  output: "standalone",
+  // Na Vercel o `output: "standalone"` quebra o build (nft.json não é gerado
+  // no caminho esperado), então só ativamos fora dela.
+  output: process.env.VERCEL ? undefined : "standalone",
   poweredByHeader: false,
   async headers() {
     return [
