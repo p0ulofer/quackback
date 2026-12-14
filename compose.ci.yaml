@@ -1,0 +1,19 @@
+services:
+  nginx:
+    ports:
+      - "18080:80"
+
+  seed:
+    image: postgres:16-alpine
+    profiles: ["seed"]
+    depends_on:
+      back:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-quack}:${POSTGRES_PASSWORD:-quack_dev_password}@postgres:5432/${POSTGRES_DB:-quacksec}
+    volumes:
+      - ./infra/postgres/seed:/seed:ro
+    command: ["sh", "-c", "psql \"$$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /seed/seed.sql"]
+    restart: "no"
+    networks:
+      - quacknet

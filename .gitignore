@@ -8,11 +8,21 @@ tools/*
 # build
 dist/
 coverage/
+.next/
+out/
+frontend/.next/
+frontend/out/
 
 # env files — .env contém segredos (DATABASE_URL, GEMINI_API_KEY, etc)
 .env
 .env.*
 !.env.example
+frontend/.env.local
+
+# certificados locais (gerados por scripts/generate-self-signed-cert.sh)
+nginx/certs/*.pem
+nginx/certs/*.crt
+nginx/certs/*.key
 
 # debug / logs
 *.log

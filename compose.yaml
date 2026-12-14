@@ -1,0 +1,150 @@
+name: quacksec
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-quack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-quack_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-quacksec}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - quacknet
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks:
+      - quacknet
+    restart: unless-stopped
+
+  back:
+    image: ${BACKEND_IMAGE:-ghcr.io/p0ulofer/quackback}:${BACKEND_TAG:-latest}
+    environment:
+      NODE_ENV: production
+      PORT: "3001"
+      DATABASE_URL: ${DATABASE_URL:-postgresql://quack:quack_dev_password@postgres:5432/quacksec}
+      DIRECT_URL: ${DIRECT_URL:-}
+      DATABASE_SSL: ${DATABASE_SSL:-false}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
+      APP_URL: ${APP_URL:-http://localhost}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-dev-only-refresh-secret-change-me}
+      JWT_ACCESS_EXPIRATION: ${JWT_ACCESS_EXPIRATION:-15m}
+      JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION:-7d}
+      BREVO_API_KEY: ${BREVO_API_KEY:-dev-placeholder-brevo-key}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-dev@example.com}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-QuackSec Dev}
+      EMAIL_VERIFICATION_HASH_SECRET: ${EMAIL_VERIFICATION_HASH_SECRET:-dev-only-hash-secret}
+      EMAIL_VERIFICATION_MX_CHECK: ${EMAIL_VERIFICATION_MX_CHECK:-false}
+      EMAIL_VERIFICATION_CODE_TTL_MINUTES: ${EMAIL_VERIFICATION_CODE_TTL_MINUTES:-10}
+      ALLOW_PRIVATE_URLS: ${ALLOW_PRIVATE_URLS:-false}
+      ALLOW_UNVERIFIED_SCANS: ${ALLOW_UNVERIFIED_SCANS:-false}
+      SCAN_RATE_LIMIT_PER_MINUTE: ${SCAN_RATE_LIMIT_PER_MINUTE:-5}
+      SCAN_MODE: ${SCAN_MODE:-normal}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
+      GEMINI_RATE_LIMIT_PER_MINUTE: ${GEMINI_RATE_LIMIT_PER_MINUTE:-20}
+      VERIFICATION_TTL_DAYS: ${VERIFICATION_TTL_DAYS:-30}
+      MAX_DOMAINS_PER_USER: ${MAX_DOMAINS_PER_USER:-5}
+      DEMO_TARGETS: ${DEMO_TARGETS:-}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+      TOOL_NUCLEI_ENABLED: "false"
+      NUCLEI_CONCURRENCY: ${NUCLEI_CONCURRENCY:-50}
+      TOOL_HTTPX_ENABLED: ${TOOL_HTTPX_ENABLED:-true}
+      TOOL_TIMEOUT_FFUF: ${TOOL_TIMEOUT_FFUF:-360}
+      TOOL_TIMEOUT_HTTPX: ${TOOL_TIMEOUT_HTTPX:-60}
+      TOOL_TIMEOUT_NUCLEI: ${TOOL_TIMEOUT_NUCLEI:-360}
+      TOOL_TIMEOUT_NIKTO: ${TOOL_TIMEOUT_NIKTO:-300}
+      TOOL_TIMEOUT_TESTSSL: ${TOOL_TIMEOUT_TESTSSL:-240}
+      TOOL_DELAY_MS: ${TOOL_DELAY_MS:-250}
+      TOOL_MAX_OUTPUT_BYTES: ${TOOL_MAX_OUTPUT_BYTES:-16777216}
+      SECLISTS_DIR: /wordlist
+      FALLBACK_WORDLIST: /opt/wordlists/fallback.txt
+      WORDLIST_PATH: ${WORDLIST_PATH:-}
+    expose:
+      - "3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - quacknet
+    restart: unless-stopped
+
+  front:
+    image: ${FRONTEND_IMAGE:-ghcr.io/p0ulofer/quacksec-frontend}:${FRONTEND_TAG:-latest}
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_API_URL: /api
+      API_PROXY_URL: ${API_PROXY_URL:-http://back:3001}
+    expose:
+      - "3000"
+    depends_on:
+      back:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - quacknet
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    expose:
+      - "80"
+      - "8080"
+    depends_on:
+      back:
+        condition: service_healthy
+      front:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - quacknet
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  quacknet:
+    driver: bridge

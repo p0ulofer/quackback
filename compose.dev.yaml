@@ -1,0 +1,81 @@
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+
+  redis:
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+
+  back:
+    image: quacksec-back:dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: dev
+    command: npm run start:dev
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://${POSTGRES_USER:-quack}:${POSTGRES_PASSWORD:-quack_dev_password}@postgres:5432/${POSTGRES_DB:-quacksec}
+      DIRECT_URL: ""
+      DATABASE_SSL: "false"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      CORS_ORIGIN: http://localhost:${FRONTEND_PORT:-3000}
+      FRONTEND_URL: http://localhost:${FRONTEND_PORT:-3000}
+      APP_URL: http://localhost:${FRONTEND_PORT:-3000}
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-dev-only-refresh-secret-change-me}
+      BREVO_API_KEY: ${BREVO_API_KEY:-dev-placeholder-brevo-key}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-dev@example.com}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-QuackSec Dev}
+      EMAIL_VERIFICATION_HASH_SECRET: ${EMAIL_VERIFICATION_HASH_SECRET:-dev-only-hash-secret}
+      EMAIL_VERIFICATION_MX_CHECK: "false"
+      ALLOW_PRIVATE_URLS: "true"
+      ALLOW_UNVERIFIED_SCANS: "true"
+      SWAGGER_ENABLED: "true"
+      TOOL_NUCLEI_ENABLED: "false"
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - ./wordlist:/wordlist
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-3001}:3001"
+
+  front:
+    image: quacksec-front:dev
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: dev
+    command: npm run dev:docker
+    environment:
+      NODE_ENV: development
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      NEXT_PUBLIC_API_URL: /api
+      API_PROXY_URL: http://back:3001
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+
+  nginx:
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-80}:80"
+
+  seed:
+    image: postgres:16-alpine
+    depends_on:
+      back:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-quack}:${POSTGRES_PASSWORD:-quack_dev_password}@postgres:5432/${POSTGRES_DB:-quacksec}
+    volumes:
+      - ./infra/postgres/seed:/seed:ro
+    command: ["sh", "-c", "psql \"$$DATABASE_URL\" -v ON_ERROR_STOP=1 -f /seed/seed.sql"]
+    restart: "no"
+    networks:
+      - quacknet
