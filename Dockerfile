@@ -12,8 +12,8 @@ ARG TARGETARCH=amd64
 RUN mkdir -p /opt/tools && \
     TOOLS_ARCH=${TARGETARCH} TOOLS_DIR=/opt/tools sh /usr/local/bin/download-tools.sh
 
-# ── Stage 2: build do NestJS ─────────────────────────────────────────────
-FROM node:20-alpine AS build
+# ── Stage 2: build do NestJS (com devDependencies) ───────────────────────
+FROM node:20.19.0-alpine3.21 AS build
 
 WORKDIR /app
 
@@ -23,8 +23,15 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-# ── Stage 3: imagem final de runtime ─────────────────────────────────────
-FROM node:20-alpine
+# ── Stage 3: desenvolvimento (hot reload, usado pelo compose.dev.yaml) ───
+FROM build AS dev
+
+ENV NODE_ENV=development
+EXPOSE 3001
+CMD ["npm", "run", "start:dev"]
+
+# ── Stage 4: imagem final de runtime ─────────────────────────────────────
+FROM node:20.19.0-alpine3.21 AS runtime
 
 WORKDIR /app
 
@@ -36,13 +43,13 @@ RUN apk add --no-cache tini
 ENV NODE_ENV=production \
     NODE_OPTIONS=--max-old-space-size=256
 
-COPY package*.json ./
+COPY --chown=node:node package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-COPY --from=build /app/dist ./dist
-COPY --from=tools /opt/tools/ /opt/tools/
-COPY wordlist /wordlist
-COPY assets/fallback-wordlist.txt /opt/wordlists/fallback.txt
+COPY --chown=node:node --from=build /app/dist ./dist
+COPY --chown=node:node --from=tools /opt/tools/ /opt/tools/
+COPY --chown=node:node wordlist /wordlist
+COPY --chown=node:node assets/fallback-wordlist.txt /opt/wordlists/fallback.txt
 
 # O código procura os binários pelo nome (ffuf, httpx) via PATH.
 ENV PATH="/opt/tools:${PATH}" \
@@ -50,6 +57,12 @@ ENV PATH="/opt/tools:${PATH}" \
     FALLBACK_WORDLIST=/opt/wordlists/fallback.txt
 
 EXPOSE 3001
+
+# Roda como usuário comum (nunca root em produção).
+USER node
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3001/health >/dev/null 2>&1 || exit 1
 
 ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["sh", "-c", "npm run db:migrate && node dist/main.js"]

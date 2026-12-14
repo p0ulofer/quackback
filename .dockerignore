@@ -4,6 +4,21 @@ coverage
 tools
 .env
 .env.*
+!.env.example
 *.log
 .git
 .gitignore
+
+# Conteúdo que não pertence à imagem do backend
+frontend
+monitoring
+nginx
+docs
+.github
+compose*.yaml
+docker-compose*.yml
+Makefile
+README.md
+ADM.md
+ROTEIRO-APRESENTACAO.md
+*.md

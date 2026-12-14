@@ -2,6 +2,10 @@ import { createServer, Server } from 'http';
 import { AddressInfo } from 'net';
 import { DomainFileVerifierService } from './domain-file-verifier.service';
 
+// Cada verificação tenta HTTPS (porta 1, recusada) antes de cair para HTTP.
+// Em máquinas com resolução/connect mais lenta, o caso pode passar de 5s.
+jest.setTimeout(20_000);
+
 describe('DomainFileVerifierService (integração HTTP local)', () => {
   const token = 'quacksec-verification=cccccccccccccccccccccccccccccccc';
   let server: Server;

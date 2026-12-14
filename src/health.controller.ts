@@ -1,6 +1,8 @@
 import { Controller, Get } from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
 
-@Controller('health')
+@ApiExcludeController()
+@Controller(['health', 'api/health'])
 export class HealthController {
   @Get()
   getStatus() {

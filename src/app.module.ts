@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BullModule } from '@nestjs/bullmq';
 import { HealthController } from './health.controller';
+import { MetricsModule } from './metrics/metrics.module';
 import { ScansModule } from './scans/scans.module';
 import { VulnerabilitiesModule } from './vulnerabilities/vulnerabilities.module';
 import { DependenciesModule } from './dependencies/dependencies.module';
@@ -90,6 +91,7 @@ import { NucleiWorker } from './scans/workers/nuclei.worker';
         };
       },
     }),
+    MetricsModule,
     ScansModule,
     VulnerabilitiesModule,
     DependenciesModule,
