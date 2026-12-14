@@ -340,6 +340,13 @@ git clone https://github.com/p0ulofer/quackback.git
 cd quackback
 cp .env.example .env
 # Edite .env com DOMAIN, DATABASE_URL, JWT_SECRET, BREVO_*, GRAFANA_* etc.
+# Para TLS, ajuste também:
+#   DOMAIN=seu.dominio.com
+#   GRAFANA_ROOT_URL=https://seu.dominio.com/grafana/
+#   GRAFANA_DOMAIN=seu.dominio.com
+#   FRONTEND_URL=https://seu.dominio.com
+#   CORS_ORIGIN=https://seu.dominio.com
+#   APP_URL=https://seu.dominio.com
 
 # 1. Certificado (autoassinado para teste; em domínio real use Let's Encrypt)
 make cert
@@ -467,6 +474,23 @@ A integração real com Postgres + Redis + seed roda no job `integration` do CI,
 - `src/main.ts` usa `trust proxy = 1` para respeitar `X-Forwarded-*`.
 - CORS é normalizado (`new URL(origin).origin`) e restrito a `FRONTEND_URL`.
 - O módulo de scan bloqueia IPs internos/loopback (`ALLOW_PRIVATE_URLS=false`).
+
+### Migração do frontend para o monorepo
+
+O código do frontend agora vive em `frontend/` neste repositório. Para que o deploy automático
+continue atualizando o endereço público:
+
+1. No painel da Vercel, abra o projeto → **Settings → Git** e selecione o repositório
+   `p0ulofer/quackback`.
+2. Defina **Root Directory** como `frontend`.
+3. Configure as variáveis de produção:
+   - `NEXT_PUBLIC_API_URL=/api`
+   - `API_PROXY_URL=https://quackback-6rn1.onrender.com`
+4. Gere um **Deploy Hook** e cadastre como `VERCEL_DEPLOY_HOOK_URL` no GitHub Actions.
+
+Sem o `API_PROXY_URL`, o route handler `/api/[...path]` não sabe para qual backend encaminhar.
+Alternativamente, mantenha o deploy da Vercel apontando para a tag/imagem do GHCR ou use a stack
+Nginx da VM, que já roteia `/api/` diretamente para o backend.
 
 ### Checklist de deploy na VM
 
