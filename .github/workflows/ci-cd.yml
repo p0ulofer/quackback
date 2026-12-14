@@ -1,8 +1,9 @@
-name: CI/CD - Quackback
+name: CI/CD - QuackSec
 
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
     branches: [main]
 
@@ -14,9 +15,10 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
-  # 1. Lint, testes unitários, e2e (mock) e build TypeScript
-  test:
-    name: Testes e Lint
+  # 1. Backend: lint, unitários, E2E e build TypeScript
+  test-back:
+    name: Backend — lint, testes e build
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout do código
@@ -25,7 +27,7 @@ jobs:
       - name: Configurar Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
           cache: npm
 
       - name: Instalar dependências
@@ -43,28 +45,64 @@ jobs:
       - name: Build NestJS
         run: npm run build
 
-  # 2. Build da imagem Docker (valida em PR; publica no GHCR na main com tag do commit)
+  # 2. Frontend: lint e build standalone
+  test-front:
+    name: Frontend — lint e build
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build Next.js
+        env:
+          NEXT_PUBLIC_API_URL: /api
+        run: npm run build
+
+  # 3. Build das duas imagens; publica no GHCR apenas na main
   build:
-    name: Build e Push GHCR
-    needs: test
+    name: Build e push das imagens (GHCR)
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    needs: [test-back, test-front]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     outputs:
-      image_base: ${{ steps.meta.outputs.image_base }}
-      image_sha: ${{ steps.meta.outputs.image_sha }}
+      backend_image: ${{ steps.meta.outputs.backend_image }}
+      frontend_image: ${{ steps.meta.outputs.frontend_image }}
+      backend_sha: ${{ steps.meta.outputs.backend_sha }}
+      frontend_sha: ${{ steps.meta.outputs.frontend_sha }}
     steps:
       - name: Checkout do código
         uses: actions/checkout@v4
 
-      - name: Definir nomes da imagem em lowercase
+      - name: Definir nomes e tags das imagens
         id: meta
         run: |
-          REPO_LOWER="$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
-          IMAGE_BASE="${{ env.REGISTRY }}/${REPO_LOWER}"
-          echo "image_base=${IMAGE_BASE}" >> "$GITHUB_OUTPUT"
-          echo "image_sha=${IMAGE_BASE}:sha-${{ github.sha }}" >> "$GITHUB_OUTPUT"
+          OWNER="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          BACKEND_IMAGE="${REGISTRY}/${OWNER}/quackback"
+          FRONTEND_IMAGE="${REGISTRY}/${OWNER}/quacksec-frontend"
+          echo "backend_image=${BACKEND_IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "frontend_image=${FRONTEND_IMAGE}" >> "$GITHUB_OUTPUT"
+          echo "backend_sha=${BACKEND_IMAGE}:sha-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          echo "frontend_sha=${FRONTEND_IMAGE}:sha-${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
       - name: Configurar Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -77,49 +115,46 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build (e Push na main)
+      - name: Build e push do backend
         uses: docker/build-push-action@v6
         with:
           context: .
           file: ./Dockerfile
           push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-          tags: ${{ steps.meta.outputs.image_sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          tags: ${{ steps.meta.outputs.backend_sha }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
 
-  # 3. Teste de integração real: imagem do GHCR + Postgres 16 + Redis 7 + migrations
+      - name: Build e push do frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          tags: ${{ steps.meta.outputs.frontend_sha }}
+          build-args: |
+            NEXT_PUBLIC_API_URL=/api
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+  # 4. Integração real: Compose completo + Postgres/Redis + seed + CRUD via API
   integration:
-    name: Teste de Integração
+    name: Teste de integração (Compose)
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       packages: read
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: quack
-          POSTGRES_PASSWORD: quack_test_password
-          POSTGRES_DB: quacksec_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U quack -d quacksec_test"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=12
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd="redis-cli ping"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=12
-
+    env:
+      BACKEND_IMAGE: ${{ needs.build.outputs.backend_image }}
+      BACKEND_TAG: sha-${{ github.sha }}
+      FRONTEND_IMAGE: ${{ needs.build.outputs.frontend_image }}
+      FRONTEND_TAG: sha-${{ github.sha }}
     steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
       - name: Configurar Docker Buildx
         uses: docker/setup-buildx-action@v3
 
@@ -130,69 +165,104 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Subir container e validar migrations, rotas e binários
+      - name: Criar .env de integração
+        run: |
+          cat > .env <<'EOF'
+          POSTGRES_USER=quack
+          POSTGRES_PASSWORD=quack_test_password
+          POSTGRES_DB=quacksec_test
+          DATABASE_URL=postgresql://quack:quack_test_password@postgres:5432/quacksec_test
+          DATABASE_SSL=false
+          DIRECT_URL=
+          JWT_SECRET=integration-jwt-secret
+          JWT_REFRESH_SECRET=integration-refresh-secret
+          BREVO_API_KEY=dummy-brevo-key
+          EMAIL_FROM_ADDRESS=ci@quacksec.local
+          EMAIL_FROM_NAME=QuackSec CI
+          EMAIL_VERIFICATION_HASH_SECRET=integration-hash-secret
+          EMAIL_VERIFICATION_MX_CHECK=false
+          ALLOW_PRIVATE_URLS=false
+          ALLOW_UNVERIFIED_SCANS=false
+          FRONTEND_URL=http://localhost:18080
+          CORS_ORIGIN=http://localhost:18080
+          APP_URL=http://localhost:18080
+          NEXT_PUBLIC_API_URL=/api
+          API_PROXY_URL=http://back:3001
+          GRAFANA_ADMIN_PASSWORD=ci-grafana-password
+          EOF
+
+      - name: Subir a stack com Compose
+        run: docker compose -f compose.yaml -f compose.ci.yaml up -d
+
+      - name: Aguardar /api/health
         run: |
           set -euo pipefail
-          IMAGE="${{ needs.build.outputs.image_sha }}"
-          docker pull "$IMAGE"
-
-          docker run -d --name quackback-int \
-            --network host \
-            -e NODE_ENV=production \
-            -e PORT=3001 \
-            -e DATABASE_URL="postgresql://quack:quack_test_password@127.0.0.1:5432/quacksec_test" \
-            -e DATABASE_SSL=false \
-            -e REDIS_HOST=127.0.0.1 \
-            -e REDIS_PORT=6379 \
-            -e JWT_SECRET="integration-test-jwt-secret" \
-            -e JWT_REFRESH_SECRET="integration-test-refresh-secret" \
-            -e BREVO_API_KEY="dummy-brevo-key" \
-            -e EMAIL_FROM_ADDRESS="ci@quacksec.local" \
-            -e EMAIL_FROM_NAME="QuackSec CI" \
-            -e EMAIL_VERIFICATION_MX_CHECK=false \
-            "$IMAGE"
-
-          READY=false
-          for i in $(seq 1 30); do
-            if curl -sf http://127.0.0.1:3001/health | grep -q '"ok"'; then
-              READY=true
-              break
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:18080/api/health | grep -q '"status":"ok"'; then
+              echo "Healthcheck OK na tentativa $i"
+              exit 0
             fi
             sleep 2
           done
+          echo "Stack não respondeu /api/health a tempo."
+          docker compose -f compose.yaml -f compose.ci.yaml ps
+          docker compose -f compose.yaml -f compose.ci.yaml logs --no-color
+          exit 1
 
-          if [ "$READY" != "true" ]; then
-            echo "Container não respondeu /health a tempo."
-            exit 1
-          fi
+      - name: Popular banco com dados de exemplo
+        run: docker compose -f compose.yaml -f compose.ci.yaml --profile seed run --rm seed
 
-          # Valida consulta real no Postgres (login inválido deve retornar 401)
-          LOGIN_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
-            -X POST http://127.0.0.1:3001/auth/login \
-            -H "Content-Type: application/json" \
-            -d '{"email":"naoexiste@quacksec.local","password":"wrong-password"}')
-          echo "POST /auth/login retornou HTTP $LOGIN_STATUS"
-          [ "$LOGIN_STATUS" = "401" ]
+      - name: Testar CRUD e autenticação pela API
+        run: |
+          set -euo pipefail
+          BASE=http://127.0.0.1:18080
 
-          # Valida guarda JWT em rota protegida
-          SCANS_STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3001/scans)
-          echo "GET /scans sem token retornou HTTP $SCANS_STATUS"
+          # Front responde na raiz (Nginx -> Next; a raiz redireciona para /pt-BR)
+          FRONT_STATUS=$(curl -sL -o /dev/null -w "%{http_code}" "$BASE/")
+          echo "GET / (seguindo redirect) -> HTTP $FRONT_STATUS"
+          [ "$FRONT_STATUS" = "200" ]
+
+          # Rota protegida sem token deve devolver 401
+          SCANS_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$BASE/api/scans")
+          echo "GET /api/scans sem token -> HTTP $SCANS_STATUS"
           [ "$SCANS_STATUS" = "401" ]
 
-          # Valida binários embarcados no estágio tools do Dockerfile
-          docker exec quackback-int which ffuf httpx
+          # Login do usuário demo (seed)
+          LOGIN_JSON=$(curl -fsS -X POST "$BASE/api/auth/login" \
+            -H "Content-Type: application/json" \
+            -d '{"email":"demo@quacksec.dev","password":"demo1234"}')
+          TOKEN=$(echo "$LOGIN_JSON" | jq -r '.accessToken')
+          test -n "$TOKEN"
+          test "$TOKEN" != "null"
+          echo "Login do usuário demo OK."
 
-      - name: Exibir logs do container em caso de falha
+          # Escrita no banco pela API
+          APP_JSON=$(curl -fsS -X POST "$BASE/api/applications" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{"name":"CI App","url":"https://ci.example.com","description":"Criado pelo teste de integração"}')
+          APP_ID=$(echo "$APP_JSON" | jq -r '.id')
+          test -n "$APP_ID"
+          test "$APP_ID" != "null"
+          echo "Aplicação criada: $APP_ID"
+
+          # Leitura no banco pela API
+          curl -fsS "$BASE/api/applications" \
+            -H "Authorization: Bearer $TOKEN" \
+            | jq -e --arg id "$APP_ID" '.[] | select(.id == $id)' >/dev/null
+          echo "Aplicação lida de volta com sucesso."
+
+      - name: Exibir logs em caso de falha
         if: failure()
-        run: docker logs quackback-int || true
+        run: docker compose -f compose.yaml -f compose.ci.yaml logs --no-color
 
-      - name: Limpar container de integração
+      - name: Derrubar a stack
         if: always()
-        run: docker rm -f quackback-int >/dev/null 2>&1 || true
+        run: docker compose -f compose.yaml -f compose.ci.yaml down -v
 
-  # 4. Promove tag :latest no GHCR e dispara o deploy no Render a partir da main
+  # 5. Promove :latest e dispara os deploys (somente main)
   deploy:
-    name: Promover Imagem e Deploy (main)
+    name: Deploy (main)
     needs: [build, integration]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -209,55 +279,136 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Promover tag :latest no GHCR
+      - name: Promover :latest das duas imagens
         run: |
+          set -euo pipefail
           docker buildx imagetools create \
-            -t "${{ needs.build.outputs.image_base }}:latest" \
-            "${{ needs.build.outputs.image_sha }}"
+            -t "${{ needs.build.outputs.backend_image }}:latest" \
+            "${{ needs.build.outputs.backend_sha }}"
+          docker buildx imagetools create \
+            -t "${{ needs.build.outputs.frontend_image }}:latest" \
+            "${{ needs.build.outputs.frontend_sha }}"
 
-      - name: Disparar Deploy Hook no Render
+      - name: Disparar deploy do backend (Render)
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
-          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
-            echo "::warning::Secret RENDER_DEPLOY_HOOK_URL não configurado. Pulando disparo manual de deploy no Render."
+          if [ -z "${RENDER_DEPLOY_HOOK_URL:-}" ]; then
+            echo "::warning::Secret RENDER_DEPLOY_HOOK_URL não configurado. Pulando deploy do backend."
             exit 0
           fi
           curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
 
-  # 5. Smoke test pós-deploy na URL de produção do Render
+      - name: Disparar deploy do frontend (Vercel)
+        env:
+          VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "${VERCEL_DEPLOY_HOOK_URL:-}" ]; then
+            echo "::warning::Secret VERCEL_DEPLOY_HOOK_URL não configurado. Pulando deploy do frontend."
+            exit 0
+          fi
+          curl -fsS -X POST "$VERCEL_DEPLOY_HOOK_URL"
+
+  # 6. Smoke test pós-deploy na URL pública
   post-deploy-test:
-    name: Teste Pós-Deploy
+    name: Teste pós-deploy (HTTPS)
     needs: deploy
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Smoke test em produção
+      - name: Testar URLs públicas
         env:
           PROD_API_URL: ${{ secrets.PROD_API_URL }}
+          PROD_FRONTEND_URL: ${{ secrets.PROD_FRONTEND_URL }}
         run: |
           set -euo pipefail
-          if [ -z "$PROD_API_URL" ]; then
-            echo "::warning::Secret PROD_API_URL não configurado. Pulando teste pós-deploy."
-            exit 0
+
+          if [ -z "${PROD_API_URL:-}" ]; then
+            echo "::error::Secret PROD_API_URL não configurado; não é possível validar o pós-deploy."
+            exit 1
           fi
 
-          BASE_URL="${PROD_API_URL%/}"
-          # Aguarda o Render iniciar/trocar o container (plano free pode levar alguns minutos)
+          API="${PROD_API_URL%/}"
+          FRONT="${PROD_FRONTEND_URL%/}"
+
+          # Aguarda o Render acordar/trocar o container (plano free é lento).
           sleep 20
 
+          READY=false
           for i in $(seq 1 30); do
-            RESP=$(curl -sf --max-time 15 "${BASE_URL}/health" || true)
-            if echo "$RESP" | grep -q '"ok"'; then
-              echo "Healthcheck em produção OK: $RESP"
-              SCANS_STATUS=$(curl -s --max-time 15 -o /dev/null -w "%{http_code}" "${BASE_URL}/scans")
-              echo "GET /scans sem auth em produção retornou HTTP $SCANS_STATUS"
-              [ "$SCANS_STATUS" = "401" ]
-              exit 0
+            if curl -fsS --max-time 15 "${API}/api/health" | grep -q '"status":"ok"'; then
+              READY=true
+              echo "Healthcheck em produção OK na tentativa $i: ${API}/api/health"
+              break
             fi
-            echo "Tentativa $i/30 aguardando serviço responder..."
+            echo "Tentativa $i/30 aguardando ${API}/api/health..."
             sleep 15
           done
 
-          echo "Falha no teste pós-deploy: ${BASE_URL}/health não respondeu ok."
-          exit 1
+          if [ "$READY" != "true" ]; then
+            echo "::error::${API}/api/health não respondeu ok."
+            exit 1
+          fi
+
+          SCANS_STATUS=$(curl -s --max-time 15 -o /dev/null -w "%{http_code}" "${API}/scans")
+          echo "GET ${API}/scans sem auth -> HTTP $SCANS_STATUS"
+          [ "$SCANS_STATUS" = "401" ]
+
+          # HTTP -> HTTPS no backend (Render ou Nginx na VM)
+          API_HTTP=$(echo "$API" | sed 's#^https://#http://#')
+          API_REDIRECT_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$API_HTTP" || true)
+          API_REDIRECT_LOC=$(curl -s -o /dev/null -w "%{redirect_url}" --max-time 15 "$API_HTTP" || true)
+          echo "HTTP backend -> $API_REDIRECT_CODE $API_REDIRECT_LOC"
+          case "$API_REDIRECT_CODE" in
+            301|302|307|308)
+              echo "$API_REDIRECT_LOC" | grep -q '^https://'
+              ;;
+            *)
+              echo "::error::HTTP não redirecionou para HTTPS no backend."
+              exit 1
+              ;;
+          esac
+
+          # Front (opcional, mas recomendado): raiz + redirecionamento HTTPS
+          if [ -n "${FRONT:-}" ]; then
+            FRONT_STATUS=$(curl -sL -o /dev/null -w "%{http_code}" --max-time 20 "$FRONT/" || true)
+            echo "GET $FRONT/ (seguindo redirect) -> HTTP $FRONT_STATUS"
+            [ "$FRONT_STATUS" = "200" ]
+
+            FRONT_HTTP=$(echo "$FRONT" | sed 's#^https://#http://#')
+            FRONT_REDIRECT_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "$FRONT_HTTP" || true)
+            FRONT_REDIRECT_LOC=$(curl -s -o /dev/null -w "%{redirect_url}" --max-time 15 "$FRONT_HTTP" || true)
+            echo "HTTP front -> $FRONT_REDIRECT_CODE $FRONT_REDIRECT_LOC"
+            case "$FRONT_REDIRECT_CODE" in
+              301|302|307|308)
+                echo "$FRONT_REDIRECT_LOC" | grep -q '^https://'
+                ;;
+              *)
+                echo "::error::HTTP não redirecionou para HTTPS no frontend."
+                exit 1
+                ;;
+            esac
+
+            # /api/health no domínio do front (proxy same-origin)
+            FRONT_API_STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 "$FRONT/api/health" || true)
+            echo "GET $FRONT/api/health -> HTTP $FRONT_API_STATUS"
+            [ "$FRONT_API_STATUS" = "200" ]
+          fi
+
+          echo "Pós-deploy validado com sucesso."
+
+  # 7. Release do GitHub quando uma tag v* é enviada
+  release:
+    name: GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Criar release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
