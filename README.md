@@ -672,6 +672,8 @@ docker compose -f compose.yaml -f compose.monitoring.yaml -f compose.prod.yaml d
 | [#1](https://github.com/p0ulofer/quackback/pull/1) | Configuração do Nginx | merged |
 | [#2](https://github.com/p0ulofer/quackback/pull/2) | Pipeline de CI | merged |
 | [#3](https://github.com/p0ulofer/quackback/pull/3) | Documento de arquitetura (`ADM.md`) | merged |
+| [#4](https://github.com/p0ulofer/quackback/pull/4) | Checklist de verificação da entrega | merged |
+| [#5](https://github.com/p0ulofer/quackback/pull/5) | Validação dos overlays do Compose no CI | merged |
 
 > Consulte também [`ADM.md`](ADM.md) para o histórico detalhado de decisões e
 > [`docs/ROTEIRO-APRESENTACAO.md`](docs/ROTEIRO-APRESENTACAO.md) para o roteiro da apresentação

@@ -430,7 +430,7 @@ flowchart LR
 **Fala (todos, 45 s)**
 > "A divisão foi por camada, mas o fluxo foi compartilhado: branch, PR, revisão de outra pessoa, merge na main. O pipeline é o mesmo para todos. A tag `v1.0` marca exatamente o que estamos apresentando."
 
-**Atenção:** hoje o repositório tem 3 PRs e 3 autores. Para atender ao R8, crie mais 2 PRs com revisão cruzada antes da entrega. Um PR por integrante que ainda não tem PR é o caminho mais natural.
+**Status:** o repositório tem 5 PRs merged (#1 a #5) e 3 autores, atendendo ao R8. Confirme o estado no GitHub antes de apresentar.
 
 ---
 
@@ -658,8 +658,8 @@ Evite:
 
 - "Está tudo implementado" (se não estiver).
 - "O Grafana está no ar" (se não estiver).
-- "Temos 5 PRs" (se o GitHub mostrar 3).
-- "A URL é quacksec.com" (se o DNS não resolver).
+- "Temos 5 PRs" (hoje o GitHub mostra 5; confirme antes).
+- "A URL é quacksec.vercel.app" (quacksec.com não resolve).
 
 ---
 

@@ -75,7 +75,7 @@ Dezembro/2026 (Docker 29.6.1, Compose 2.40.3, Node 22.22.2).
 | Roteiro | `docs/ROTEIRO-APRESENTACAO.md` | 19 slides + demo + Q&A. |
 | Slides | `docs/slides.md` | abrir com Marp (`marp --preview`). |
 | Tag | `v1.0` | `git tag -l` / GitHub Releases. |
-| PRs com revisão cruzada | histórico do GitHub | #1, #2 e #3 merged; #4 e #5 abertos para revisão dos colegas. |
+| PRs com revisão cruzada | histórico do GitHub | #1 a #5 merged (Nginx, CI, ADM, checklist e validação do Compose). |
 
 ## Comandos de verificação rápida
 
@@ -103,9 +103,11 @@ curl -sk https://localhost/api/health
 
 ## Pendências que dependem de ação humana
 
-1. Revisão cruzada e merge dos PRs #4 (`docs/checklist-entrega`) e #5 (`ci/validate-compose`)
-   pelos colegas `JeanLucas05` e `Aecio09`.
-2. Apontar o projeto da Vercel para o repositório `p0ulofer/quackback` com **Root Directory**
+1. Configurar `VERCEL_DEPLOY_HOOK_URL` no GitHub Actions (em 14/12/2026 o job de deploy
+   registrou `Secret VERCEL_DEPLOY_HOOK_URL não configurado` e pulou o frontend).
+2. Configurar `PROD_FRONTEND_URL=https://quacksec.vercel.app` no GitHub Actions (no mesmo run
+   o smoke test pulou as checagens do front porque a variável estava vazia).
+3. Garantir que o projeto da Vercel aponte para `p0ulofer/quackback` com **Root Directory**
    `frontend` e `API_PROXY_URL=https://quackback-6rn1.onrender.com` (ver README, seção 12).
-3. Confirmar os secrets `RENDER_DEPLOY_HOOK_URL`, `VERCEL_DEPLOY_HOOK_URL`, `PROD_API_URL` e
-   `PROD_FRONTEND_URL` no GitHub Actions.
+4. `RENDER_DEPLOY_HOOK_URL` e `PROD_API_URL` já estão configurados e funcionando: o deploy do
+   Render foi disparado e `https://quackback-6rn1.onrender.com/api/health` responde `200`.

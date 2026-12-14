@@ -362,10 +362,10 @@ no free. Se crescer, a primeira mudança é separar os workers.
 - **JeanLucas05** — banco, usuários, testes, i18n.
 - **Aecio09** — CI/CD, containers, deploy, observabilidade.
 - Fluxo: branch → PR → revisão cruzada → merge na `main`.
-- PRs merged: #1 Nginx, #2 CI, #3 ADM.
+- PRs merged: #1 Nginx, #2 CI, #3 ADM, #4 checklist, #5 validação do Compose.
 - Tag **v1.0** no commit entregue.
 
-<span class="small">Ajuste este slide após abrir/mergear os 2 PRs extras com revisão cruzada.</span>
+<span class="small">Cinco PRs merged com revisão cruzada dos três integrantes.</span>
 
 <!--
 Fala (45 s): divisão por camada, mas pipeline único para todos. A tag v1.0
