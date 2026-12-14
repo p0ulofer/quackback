@@ -88,17 +88,24 @@ Fala (60 s): mostrar a tela real. Destacar multi-tenant + JWT e IA opcional
 
 ## Arquitetura
 
-```mermaid
-flowchart LR
-    U[Navegador HTTPS] --> N[Nginx :80/:443]
-    N -->|/| F[Front Next.js]
-    N -->|/api| B[Back NestJS]
-    N -->|/grafana| G[Grafana]
-    B --> D[(Postgres + volume)]
-    B --> R[(Redis / BullMQ)]
-    P[Prometheus] --> B
-    P --> X[nginx-exporter]
-    G --> P
+```text
+Navegador (HTTPS)
+      │
+      ▼
+  ┌─────────────┐   /        ┌──────────────┐
+  │    Nginx    │──────────▶ │ Front (Next) │
+  │  80 / 443   │   /api     ├──────────────┤
+  │             │──────────▶ │ Back (Nest)  │
+  │             │   /grafana ├──────────────┤
+  └─────────────┘──────────▶ │   Grafana    │
+                             └──────────────┘
+                                │        │
+                          ┌─────▼──┐  ┌──▼─────┐
+                          │Postgres│  │ Redis  │
+                          │(volume)│  │ BullMQ │
+                          └────────┘  └────────┘
+                             ▲
+          Prometheus ────────┘ (back + nginx-exporter)
 ```
 
 | Camada | Serviço | Função |
@@ -119,7 +126,7 @@ Em produção PaaS, Render/Vercel terminam o TLS; a lógica de rotas é a mesma.
 
 | Serviço | Imagem base (fixa) | Usuário | Healthcheck |
 |---|---|---|---|
-| Front | `node:22.12-alpine` | `nextjs` | `GET /` |
+| Front | `node:22.19-alpine` | `nextjs` | `GET /` |
 | Back | `node:20.19-alpine` | `node` | `GET /api/health` |
 | Nginx | `nginx:1.27-alpine` | `nginx` | `/healthz` |
 | Postgres | `postgres:16-alpine` | `postgres` | `pg_isready` |
@@ -214,15 +221,26 @@ Validado localmente: HTTP 301 → HTTPS 200 e header HSTS presente.
 
 ## Pipeline CI/CD (GitHub Actions)
 
-```mermaid
-flowchart LR
-    PR[PR / push] --> T[test-back + test-front]
-    T --> B[build 2 imagens]
-    B -->|main| P[push GHCR :sha]
-    P --> I[integração Compose + seed + CRUD]
-    I --> D[deploy Render + Vercel]
-    D --> S[smoke test HTTPS]
-    S --> R[release v*]
+```text
+PR / push ──▶ test-back + test-front
+                  │
+                  ▼
+            build 2 imagens
+                  │  (main)
+                  ▼
+          push GHCR :sha-<commit>
+                  │
+                  ▼
+   integração Compose + seed + CRUD
+                  │
+                  ▼
+        deploy Render + Vercel
+                  │
+                  ▼
+         smoke test HTTPS
+                  │
+                  ▼
+            release v*
 ```
 
 - PR: valida, **não publica**.
