@@ -54,7 +54,7 @@ async function bootstrap() {
   if (swaggerEnabled) {
     const config = new DocumentBuilder()
       .setTitle('QuackSec API')
-      .setDescription('Motor de análise de segurança QuackSec')
+      .setDescription('Motor de análise de segurança QuackSec — delivery teste')
       .setVersion('1.0')
       .build();
 
@@ -66,6 +66,6 @@ async function bootstrap() {
   }
 
   await app.listen(port, '0.0.0.0');
-  console.log(`🚀 QuackSec API running on http://0.0.0.0:${port}`);
+  console.log(`🚀 QuackSec API running on http://0.0.0.0:${port} (delivery teste)`);
 }
 void bootstrap();
