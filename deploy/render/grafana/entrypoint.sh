@@ -4,11 +4,20 @@ set -eu
 PORT="${PORT:-3000}"
 
 if [ -z "${PROMETHEUS_URL:-}" ]; then
-  if [ -n "${PROMETHEUS_HOST:-}" ]; then
-    PROMETHEUS_URL="https://${PROMETHEUS_HOST}"
-  else
-    PROMETHEUS_URL="${PROMETHEUS_URL:-http://localhost:9090}"
-  fi
+  host="${PROMETHEUS_HOST:-127.0.0.1:9090}"
+  case "$host" in
+    *://*)
+      PROMETHEUS_URL="$host"
+      ;;
+    *.*)
+      PROMETHEUS_URL="https://${host}"
+      ;;
+    *)
+      # O Blueprint do Render expõe `property: host` como hostname interno
+      # curto (ex.: quacksec-prometheus); o FQDN público é <host>.onrender.com.
+      PROMETHEUS_URL="https://${host}.onrender.com"
+      ;;
+  esac
 fi
 
 ROOT_URL="${GRAFANA_ROOT_URL:-${RENDER_EXTERNAL_URL:-http://localhost:${PORT}}}"
