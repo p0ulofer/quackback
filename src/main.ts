@@ -66,6 +66,11 @@ async function bootstrap() {
   }
 
   await app.listen(port, '0.0.0.0');
-  console.log(`🚀 QuackSec API running on http://0.0.0.0:${port} (delivery teste)`);
+  console.log(
+    `🚀 QuackSec API running on http://0.0.0.0:${port} (delivery teste)`,
+  );
+  console.log(
+    '🦆 Pipeline validado ao vivo — deploy feito pelo GitHub Actions',
+  );
 }
 void bootstrap();
