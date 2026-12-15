@@ -5,7 +5,7 @@ services:
     name: quackback
     runtime: docker
     plan: free
-    region: virginia
+    region: oregon
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
     autoDeployTrigger: commit
@@ -139,7 +139,7 @@ services:
     name: quacksec-prometheus
     runtime: docker
     plan: free
-    region: virginia
+    region: oregon
     dockerfilePath: ./deploy/render/prometheus/Dockerfile
     dockerContext: ./deploy/render/prometheus
     healthCheckPath: /-/healthy
@@ -152,7 +152,7 @@ services:
     name: quacksec-grafana
     runtime: docker
     plan: free
-    region: virginia
+    region: oregon
     dockerfilePath: ./deploy/render/grafana/Dockerfile
     dockerContext: ./deploy/render/grafana
     healthCheckPath: /api/health
