@@ -1,4 +1,4 @@
-# Render Blueprint — QuackSec backend (quackback)
+# Render Blueprint — QuackSec backend (quackback) + monitoramento (Prometheus/Grafana)
 # Documentação: https://render.com/docs/blueprint-spec
 services:
   - type: web
@@ -131,3 +131,37 @@ services:
         sync: false
       - key: EMAIL_VERIFICATION_MX_CHECK
         value: "true"
+
+  # ── Monitoramento público (Plano free) ───────────────────────────────
+  # Grafana + Prometheus expostos via Render para demonstração. O Prometheus
+  # raspa o backend público em https://quackback-6rn1.onrender.com/metrics.
+  - type: web
+    name: quacksec-prometheus
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./deploy/render/prometheus/Dockerfile
+    dockerContext: ./deploy/render/prometheus
+    healthCheckPath: /-/healthy
+    autoDeployTrigger: off
+    envVars:
+      - key: BACKEND_HOST
+        value: quackback-6rn1.onrender.com
+
+  - type: web
+    name: quacksec-grafana
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./deploy/render/grafana/Dockerfile
+    dockerContext: ./deploy/render/grafana
+    healthCheckPath: /api/health
+    autoDeployTrigger: off
+    envVars:
+      - key: PROMETHEUS_HOST
+        fromService:
+          type: web
+          name: quacksec-prometheus
+          property: host
+      - key: GRAFANA_ADMIN_PASSWORD
+        sync: false

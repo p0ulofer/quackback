@@ -39,10 +39,13 @@ manualmente.
 | **API via proxy do front** | <https://quacksec.vercel.app/api/health> | Route handler same-origin (`frontend/src/app/api/[...path]/route.ts`) → Render. |
 | **Stack completa (VM/Docker)** | `https://<DOMAIN>` | Nginx único ponto público (80/443), TLS, HSTS e HTTP→HTTPS. |
 | **Grafana (stack Compose)** | `https://<DOMAIN>/grafana/` | Login `admin` / `GRAFANA_ADMIN_PASSWORD`. |
-| **Prometheus** | interno (`prometheus:9090`) | Não exposto publicamente; raspado pelo Grafana. |
+| **Grafana (Render free, opcional)** | `https://quacksec-grafana.onrender.com` | Requer aplicar o Blueprint `render.yaml` (ver `deploy/render/README.md`). |
+| **Prometheus** | interno (`prometheus:9090`) | Na stack Compose; no Render opcional em `quacksec-prometheus.onrender.com`. |
 
 > A produção atual usa PaaS gerenciado (Render + Vercel), que é aceitável no guia. A stack
 > Docker com Nginx/TLS/Prometheus/Grafana está pronta para uma VM e é a mesma validada no CI.
+> O monitoramento público no plano free do Render também é possível via Blueprint
+> `render.yaml` (Prometheus + Grafana como dois Web Services free).
 
 ---
 
@@ -524,6 +527,10 @@ tráfego do Nginx.
 
 - **Grafana:** `https://<DOMAIN>/grafana/` (ou `http://localhost/grafana/` no dev).
 - **Prometheus:** interno em `prometheus:9090`; consultas via Grafana.
+- **No Render (free, opcional):** aplicar o Blueprint `render.yaml` cria
+  `quacksec-prometheus` (raspa `https://quackback-6rn1.onrender.com/metrics`) e
+  `quacksec-grafana` com o dashboard provisionado — passo a passo em
+  [`deploy/render/README.md`](deploy/render/README.md).
 - **Métricas cruas:** `https://<DOMAIN>/api/metrics` (backend) e
   `http://nginx:8080/stub_status` (interno).
 - **Healthchecks:** `docker compose ps` mostra `healthy` para back/front/nginx/postgres/redis.
