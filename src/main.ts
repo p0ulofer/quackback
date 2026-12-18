@@ -70,7 +70,7 @@ async function bootstrap() {
     `🚀 QuackSec API running on http://0.0.0.0:${port} (delivery teste)`,
   );
   console.log(
-    '🦆 Pipeline validado ao vivo — deploy feito pelo GitHub Actions',
+    '🦆 Pipeline validado ao vivo — auto deploy apos build funcionando',
   );
 }
 void bootstrap();
