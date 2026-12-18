@@ -651,22 +651,7 @@ export class ApiScannerWorker {
       this.logger.log(
         'Nuclei desabilitado via configuração (TOOL_NUCLEI_ENABLED=false) — etapa pulada',
       );
-      return [
-        {
-          title: 'Nuclei desabilitado nesta execução',
-          description:
-            'O módulo Nuclei foi intencionalmente desativado via configuração (TOOL_NUCLEI_ENABLED=false). Esta etapa não foi executada — não é uma falha, mas uma decisão de configuração. Para ativar, defina TOOL_NUCLEI_ENABLED=true.',
-          severity: Severity.INFO,
-          confidence: Confidence.HIGH,
-          module: ScanModule.API_SCANNER,
-          affectedEndpoint: baseUrl,
-          evidence: 'TOOL_NUCLEI_ENABLED=false',
-          recommendation:
-            'Para executar varredura de CVEs e exposições com Nuclei, defina TOOL_NUCLEI_ENABLED=true na configuração.',
-          cweId: 'CWE-1104',
-          source: 'nuclei-skipped',
-        },
-      ];
+      return [];
     }
 
     const bin = this.toolRunner.getBin('NUCLEI_BIN', TOOL_DEFAULTS.nucleiBin);

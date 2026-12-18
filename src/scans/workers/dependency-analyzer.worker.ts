@@ -62,28 +62,13 @@ export class DependencyAnalyzerWorker {
     // TOOL_HTTPX_ENABLED=false: pula o módulo inteiro de análise de
     // dependências com log claro (mesmo padrão do TOOL_NUCLEI_ENABLED).
     // O scan completa normalmente e /dependencies/scan/:scanId devolve [].
-    if (!this.toolRunner.isToolEnabled('TOOL_HTTPX_ENABLED', true)) {
+    if (!this.toolRunner.isToolEnabled('TOOL_HTTPX_ENABLED', false)) {
       this.logger.log(
         'Análise de dependências desabilitada via configuração ' +
           '(TOOL_HTTPX_ENABLED=false) — módulo pulado',
       );
       return {
-        vulnerabilities: [
-          {
-            title: 'Análise de dependências desabilitada nesta execução',
-            description:
-              'O módulo de análise de dependências foi intencionalmente desativado via configuração (TOOL_HTTPX_ENABLED=false). Para ativar, defina TOOL_HTTPX_ENABLED=true.',
-            severity: Severity.INFO,
-            confidence: Confidence.HIGH,
-            module: ScanModule.DEPENDENCY_ANALYZER,
-            affectedEndpoint: targetUrl,
-            evidence: 'TOOL_HTTPX_ENABLED=false',
-            recommendation:
-              'Para executar a análise de dependências (manifestos, scripts, source maps e httpx), defina TOOL_HTTPX_ENABLED=true na configuração.',
-            cweId: 'CWE-1104',
-            source: 'dependency-analyzer-skipped',
-          },
-        ],
+        vulnerabilities: [],
         dependencies: [],
       };
     }
